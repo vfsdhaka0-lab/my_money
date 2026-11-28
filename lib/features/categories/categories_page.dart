@@ -207,8 +207,8 @@ class _CategoriesPageState extends State<CategoriesPage>
 
       if (!mounted) return;
 
-      // Remove the image only if it is inside this app's
-      // store_images directory and no other saved store uses it.
+      // Remove the image only if it is inside this user's
+      // store image directory and no other saved store uses it.
       bool imageRemoved = true;
 
       if (imagePath != null && imagePath.trim().isNotEmpty) {
@@ -216,9 +216,18 @@ class _CategoriesPageState extends State<CategoriesPage>
           final appDirectory =
               await getApplicationDocumentsDirectory();
 
+          final userId = DatabaseManager.instance.currentUserId;
+
+          if (userId == null) {
+            throw StateError('No active user database.');
+          }
+
           final imageDirectory = p.normalize(
             p.absolute(
-              p.join(appDirectory.path, 'store_images'),
+              p.join(
+                appDirectory.path,
+                'store_images_$userId',
+              ),
             ),
           );
 
@@ -450,8 +459,17 @@ class _CategoriesPageState extends State<CategoriesPage>
   Future<String> _saveStoreImage(XFile image) async {
     final appDirectory = await getApplicationDocumentsDirectory();
 
+    final userId = DatabaseManager.instance.currentUserId;
+
+    if (userId == null) {
+      throw StateError('No active user database.');
+    }
+
     final imageDirectory = Directory(
-      p.join(appDirectory.path, 'store_images'),
+      p.join(
+        appDirectory.path,
+        'store_images_$userId',
+      ),
     );
 
     await imageDirectory.create(recursive: true);
