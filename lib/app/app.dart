@@ -34,8 +34,51 @@ class MyMoneyApp extends StatelessWidget {
   }
 }
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  String? _requestedUid;
+  Future<void>? _preparationFuture;
+  bool _hasRequested = false;
+
+  Future<void> _prepareUser(String? uid) async {
+    // Stop the previous user's automatic backup listener.
+    await AutomaticBackupService.instance.stop();
+
+    if (uid == null) {
+      // Close the previous user's database on sign-out.
+      await DatabaseManager.instance.closeDatabase();
+      return;
+    }
+
+    // Open the database belonging to this Firebase account.
+    await DatabaseManager.instance.switchUser(uid);
+
+    // Start automatic backup for this account.
+    await AutomaticBackupService.instance.start();
+  }
+
+  Future<void> _getPreparation(String? uid) {
+    if (!_hasRequested || _requestedUid != uid) {
+      _requestedUid = uid;
+      _hasRequested = true;
+      _preparationFuture = _prepareUser(uid);
+    }
+
+    return _preparationFuture!;
+  }
+
+  void _retry() {
+    setState(() {
+      _hasRequested = false;
+      _preparationFuture = null;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,11 +93,67 @@ class AuthGate extends StatelessWidget {
           );
         }
 
-        if (snapshot.hasData) {
-          return const StartupRecoveryGate();
-        }
+        final user = snapshot.data;
+        final uid = user?.uid;
 
-        return const LoginPage();
+        return FutureBuilder<void>(
+          future: _getPreparation(uid),
+          builder: (context, preparationSnapshot) {
+            if (preparationSnapshot.connectionState ==
+                ConnectionState.waiting) {
+              return const Scaffold(
+                body: Center(
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
+
+            if (preparationSnapshot.hasError) {
+              return Scaffold(
+                body: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          size: 48,
+                          color: Colors.red,
+                        ),
+                        const SizedBox(height: 16),
+                        const Text(
+                          'Could not prepare your MyMoney account.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          '${preparationSnapshot.error}',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 20),
+                        FilledButton(
+                          onPressed: _retry,
+                          child: const Text('Try Again'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            if (user != null) {
+              return const StartupRecoveryGate();
+            }
+
+            return const LoginPage();
+          },
+        );
       },
     );
   }
@@ -104,7 +203,8 @@ class _StartupRecoveryGateState
             .enableAutomaticBackup();
       }
     } catch (error) {
-      _message = 'Automatic backup/restore could not complete: $error';
+      _message =
+          'Automatic backup/restore could not complete: $error';
     }
 
     if (!mounted) return;
