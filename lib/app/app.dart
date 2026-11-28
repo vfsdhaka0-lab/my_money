@@ -1,5 +1,5 @@
 
- // ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -46,12 +46,14 @@ class _AuthGateState extends State<AuthGate> {
   Future<void>? _preparationFuture;
   bool _hasRequested = false;
 
+  // Ensures account database switches happen one at a time.
+  Future<void> _preparationQueue = Future<void>.value();
+
   Future<void> _prepareUser(String? uid) async {
-    // Stop the previous user's automatic backup listener.
+    // Stop the previous account's automatic backup listener.
     await AutomaticBackupService.instance.stop();
 
     if (uid == null) {
-      // Close the previous user's database on sign-out.
       await DatabaseManager.instance.closeDatabase();
       return;
     }
@@ -59,15 +61,31 @@ class _AuthGateState extends State<AuthGate> {
     // Open the database belonging to this Firebase account.
     await DatabaseManager.instance.switchUser(uid);
 
-    // Start automatic backup for this account.
+    // Do not start backup for an account that has already
+    // been replaced by another signed-in account.
+    if (FirebaseAuth.instance.currentUser?.uid != uid) {
+      return;
+    }
+
     await AutomaticBackupService.instance.start();
+  }
+
+  Future<void> _queueUserPreparation(String? uid) {
+    final operation = _preparationQueue
+        .catchError((Object _) {})
+        .then((_) => _prepareUser(uid));
+
+    _preparationQueue = operation;
+
+    return operation;
   }
 
   Future<void> _getPreparation(String? uid) {
     if (!_hasRequested || _requestedUid != uid) {
       _requestedUid = uid;
       _hasRequested = true;
-      _preparationFuture = _prepareUser(uid);
+
+      _preparationFuture = _queueUserPreparation(uid);
     }
 
     return _preparationFuture!;
@@ -148,6 +166,16 @@ class _AuthGateState extends State<AuthGate> {
             }
 
             if (user != null) {
+              // Avoid showing a previous account while Firebase
+              // is already switching to another account.
+              if (FirebaseAuth.instance.currentUser?.uid != uid) {
+                return const Scaffold(
+                  body: Center(
+                    child: CircularProgressIndicator(),
+                  ),
+                );
+              }
+
               return const StartupRecoveryGate();
             }
 
@@ -171,8 +199,7 @@ class StartupRecoveryGate extends StatefulWidget {
       _StartupRecoveryGateState();
 }
 
-class _StartupRecoveryGateState
-    extends State<StartupRecoveryGate> {
+class _StartupRecoveryGateState extends State<StartupRecoveryGate> {
   bool _isChecking = true;
 
   String? _message;
