@@ -1,3 +1,4 @@
+
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
@@ -13,6 +14,14 @@ class BackupFileService {
       BackupFileService._();
 
   Future<File> createBackupArchive() async {
+    final userId = DatabaseManager.instance.currentUserId;
+
+    if (userId == null) {
+      throw StateError(
+        'Cannot create backup without an active user.',
+      );
+    }
+
     final appDirectory =
         await getApplicationDocumentsDirectory();
 
@@ -58,16 +67,34 @@ class BackupFileService {
         'my_money.sqlite',
       );
 
-      // Add store images if the folder exists.
+      // Add only this user's store images.
+      // Keep the ZIP folder name as "store_images"
+      // so the restore service can find it.
       final imageDirectory = Directory(
-        p.join(appDirectory.path, 'store_images'),
+        p.join(
+          appDirectory.path,
+          'store_images_$userId',
+        ),
       );
 
       if (await imageDirectory.exists()) {
-        await encoder.addDirectory(
-          imageDirectory,
-          includeDirName: true,
-        );
+        await for (final entity
+            in imageDirectory.list(recursive: true)) {
+          if (entity is! File) continue;
+
+          final relativePath = p.relative(
+            entity.path,
+            from: imageDirectory.path,
+          );
+
+          await encoder.addFile(
+            entity,
+            p.posix.join(
+              'store_images',
+              p.posix.joinAll(p.split(relativePath)),
+            ),
+          );
+        }
       }
 
       await encoder.close();
