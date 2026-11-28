@@ -65,6 +65,14 @@ class BackupRestoreService {
   Future<void> _restoreFromBackupFile(
     File backupFile,
   ) async {
+    final userId = DatabaseManager.instance.currentUserId;
+
+    if (userId == null) {
+      throw StateError(
+        'Cannot restore without an active user.',
+      );
+    }
+
     final temporaryDirectory =
         await getTemporaryDirectory();
 
@@ -100,12 +108,21 @@ class BackupRestoreService {
       );
 
       final destinationImages = Directory(
-        p.join(appDirectory.path, 'store_images'),
+        p.join(
+          appDirectory.path,
+          'store_images_$userId',
+        ),
       );
 
-      if (await sourceImages.exists()) {
-        await destinationImages.create(recursive: true);
+      // Replace this user's image folder with the
+      // images contained in the selected backup.
+      if (await destinationImages.exists()) {
+        await destinationImages.delete(recursive: true);
+      }
 
+      await destinationImages.create(recursive: true);
+
+      if (await sourceImages.exists()) {
         await for (final entity
             in sourceImages.list(recursive: true)) {
           if (entity is! File) continue;
@@ -296,26 +313,43 @@ class BackupRestoreService {
 
           // =====================================
           // CORRECT STORE IMAGE PATHS
+          // Use the active user's image directory.
           // =====================================
 
-          await database.customUpdate(
+          final stores = await database.customSelect(
             '''
-            UPDATE stores
-            SET image_path = ? || '/' ||
-              substr(
-                image_path,
-                instr(image_path, '/store_images/') +
-                length('/store_images/')
-              )
+            SELECT id, image_path
+            FROM stores
             WHERE image_path IS NOT NULL
-              AND instr(image_path, '/store_images/') > 0
+              AND image_path != ''
             ''',
-            variables: [
-              Variable.withString(destinationImages.path),
-            ],
-            updates: {database.stores},
-            updateKind: UpdateKind.update,
-          );
+          ).get();
+
+          for (final store in stores) {
+            final oldImagePath =
+                store.read<String>('image_path');
+
+            final fileName = p.basename(oldImagePath);
+
+            final newImagePath = p.join(
+              destinationImages.path,
+              fileName,
+            );
+
+            await database.customUpdate(
+              '''
+              UPDATE stores
+              SET image_path = ?
+              WHERE id = ?
+              ''',
+              variables: [
+                Variable.withString(newImagePath),
+                Variable.withInt(store.read<int>('id')),
+              ],
+              updates: {database.stores},
+              updateKind: UpdateKind.update,
+            );
+          }
         });
       } finally {
         await database.customStatement(
