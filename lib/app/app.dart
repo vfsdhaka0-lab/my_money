@@ -306,6 +306,13 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _handleBack() {
+    // Close the drawer before changing the selected page.
+    if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+      _scaffoldKey.currentState?.closeDrawer();
+      return;
+    }
+
+    // If the drawer is closed, return to Accounts.
     if (selectedIndex != 0) {
       setState(() {
         selectedIndex = 0;
@@ -334,9 +341,7 @@ class _HomePageState extends State<HomePage> {
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
 
-        if (selectedIndex != 0) {
-          _handleBack();
-        }
+        _handleBack();
       },
       child: Scaffold(
         key: _scaffoldKey,
