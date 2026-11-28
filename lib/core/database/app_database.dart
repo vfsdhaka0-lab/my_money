@@ -1,10 +1,7 @@
-
 import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import 'tables/accounts.dart';
 import 'tables/categories.dart';
@@ -34,7 +31,8 @@ part 'app_database.g.dart';
   ],
 )
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(_openConnection());
+  AppDatabase({required String databasePath})
+      : super(_openConnection(databasePath));
 
   @override
   int get schemaVersion => 7;
@@ -1238,14 +1236,11 @@ class _StoreDueBalance {
 }
 
 // DATABASE CONNECTION
-LazyDatabase _openConnection() {
+LazyDatabase _openConnection(String databasePath) {
   return LazyDatabase(() async {
-    final directory =
-        await getApplicationDocumentsDirectory();
+    final file = File(databasePath);
 
-    final file = File(
-      p.join(directory.path, 'my_money.sqlite'),
-    );
+    await file.parent.create(recursive: true);
 
     return NativeDatabase.createInBackground(file);
   });
