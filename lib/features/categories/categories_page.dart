@@ -1,5 +1,5 @@
 
- // ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 
 import 'dart:io';
 
@@ -31,32 +31,88 @@ class _CategoriesPageState extends State<CategoriesPage>
   static const Color primary = Color(0xFF4FA38D);
   static const Color accent = Color(0xFFFFB900);
 
-  final List<Map<String, dynamic>> _icons = [
+  // EXPENSE CATEGORY ICONS
+  final List<Map<String, dynamic>> _expenseIcons = [
     {'name': 'Food', 'icon': Icons.restaurant},
+    {'name': 'Groceries', 'icon': Icons.local_grocery_store},
     {'name': 'Transport', 'icon': Icons.directions_car},
     {'name': 'Shopping', 'icon': Icons.shopping_bag},
     {'name': 'Housing', 'icon': Icons.home},
+    {'name': 'Rent', 'icon': Icons.apartment},
     {'name': 'Health', 'icon': Icons.medical_services},
-    {'name': 'Entertainment', 'icon': Icons.movie},
+    {'name': 'Medicine', 'icon': Icons.medication},
     {'name': 'Education', 'icon': Icons.school},
+    {'name': 'Books', 'icon': Icons.menu_book},
     {'name': 'Bills', 'icon': Icons.receipt_long},
+    {'name': 'Electricity', 'icon': Icons.electric_bolt},
+    {'name': 'Water', 'icon': Icons.water_drop},
+    {'name': 'Internet', 'icon': Icons.wifi},
     {'name': 'Travel', 'icon': Icons.flight},
-    {'name': 'Salary', 'icon': Icons.payments},
-    {'name': 'Business', 'icon': Icons.business},
-    {'name': 'Investment', 'icon': Icons.trending_up},
-    {'name': 'Gift', 'icon': Icons.card_giftcard},
+    {'name': 'Entertainment', 'icon': Icons.movie},
+    {'name': 'Clothing', 'icon': Icons.checkroom},
+    {'name': 'Beauty', 'icon': Icons.face_retouching_natural},
+    {'name': 'Fitness', 'icon': Icons.fitness_center},
+    {'name': 'Sports', 'icon': Icons.sports_soccer},
+    {'name': 'Pets', 'icon': Icons.pets},
+    {'name': 'Gifts', 'icon': Icons.card_giftcard},
+    {'name': 'Family', 'icon': Icons.family_restroom},
+    {'name': 'Mobile', 'icon': Icons.phone_android},
+    {'name': 'Car', 'icon': Icons.directions_car_filled},
+    {'name': 'Maintenance', 'icon': Icons.build},
+    {'name': 'Insurance', 'icon': Icons.security},
+    {'name': 'Donation', 'icon': Icons.volunteer_activism},
     {'name': 'Other', 'icon': Icons.category},
   ];
 
+  // INCOME CATEGORY ICONS
+  final List<Map<String, dynamic>> _incomeIcons = [
+    {'name': 'Salary', 'icon': Icons.payments},
+    {'name': 'Business', 'icon': Icons.business},
+    {'name': 'Freelance', 'icon': Icons.laptop_mac},
+    {'name': 'Investment', 'icon': Icons.trending_up},
+    {'name': 'Interest', 'icon': Icons.account_balance},
+    {'name': 'Rental', 'icon': Icons.real_estate_agent},
+    {'name': 'Gift', 'icon': Icons.card_giftcard},
+    {'name': 'Bonus', 'icon': Icons.stars},
+    {'name': 'Commission', 'icon': Icons.handshake},
+    {'name': 'Refund', 'icon': Icons.currency_exchange},
+    {'name': 'Savings', 'icon': Icons.savings},
+    {'name': 'Dividend', 'icon': Icons.show_chart},
+    {'name': 'Pension', 'icon': Icons.elderly},
+    {'name': 'Award', 'icon': Icons.emoji_events},
+    {'name': 'Online', 'icon': Icons.language},
+    {'name': 'Sales', 'icon': Icons.point_of_sale},
+    {'name': 'Side Job', 'icon': Icons.work},
+    {'name': 'Cash', 'icon': Icons.wallet},
+    {'name': 'Other', 'icon': Icons.category},
+  ];
+
+  // EXPANDED COLOR PALETTE
   final List<Color> _colors = [
     const Color(0xFF4FA38D),
-    const Color(0xFF5795D1),
-    const Color(0xFFE887A5),
-    const Color(0xFFE6A04B),
+    const Color(0xFF2E7D32),
+    const Color(0xFF66BB6A),
+    const Color(0xFF00897B),
+    const Color(0xFF26A69A),
+    const Color(0xFF00ACC1),
+    const Color(0xFF29B6F6),
+    const Color(0xFF1976D2),
+    const Color(0xFF3949AB),
+    const Color(0xFF7E57C2),
     const Color(0xFF9575CD),
-    const Color(0xFFD4B64C),
-    const Color(0xFF45A6A6),
+    const Color(0xFFAB47BC),
+    const Color(0xFFD81B60),
+    const Color(0xFFE887A5),
     const Color(0xFFE57373),
+    const Color(0xFFC62828),
+    const Color(0xFFEF6C00),
+    const Color(0xFFFF9800),
+    const Color(0xFFE6A04B),
+    const Color(0xFFD4B64C),
+    const Color(0xFF827717),
+    const Color(0xFF795548),
+    const Color(0xFF607D8B),
+    const Color(0xFF546E7A),
   ];
 
   @override
@@ -71,12 +127,22 @@ class _CategoriesPageState extends State<CategoriesPage>
     super.dispose();
   }
 
+  List<Map<String, dynamic>> _getIconsForType(String type) {
+    return type == 'Income' ? _incomeIcons : _expenseIcons;
+  }
+
   IconData _getIcon(String name) {
-    for (final item in _icons) {
+    final allIcons = [
+      ..._expenseIcons,
+      ..._incomeIcons,
+    ];
+
+    for (final item in allIcons) {
       if (item['name'] == name) {
         return item['icon'] as IconData;
       }
     }
+
     return Icons.category;
   }
 
@@ -207,8 +273,6 @@ class _CategoriesPageState extends State<CategoriesPage>
 
       if (!mounted) return;
 
-      // Remove the image only if it is inside this user's
-      // store image directory and no other saved store uses it.
       bool imageRemoved = true;
 
       if (imagePath != null && imagePath.trim().isNotEmpty) {
@@ -257,9 +321,6 @@ class _CategoriesPageState extends State<CategoriesPage>
             }
           }
         } catch (_) {
-          // Store deletion has already succeeded.
-          // An image cleanup problem must not affect
-          // the existing financial records.
           imageRemoved = false;
         }
       }
@@ -286,8 +347,11 @@ class _CategoriesPageState extends State<CategoriesPage>
     }
   }
 
+  // ADD EXPENSE OR INCOME CATEGORY
   void _showAddCategoryDialog(String type) {
     final nameController = TextEditingController();
+
+    final availableIcons = _getIconsForType(type);
 
     String selectedIcon = 'Other';
     Color selectedColor = _colors.first;
@@ -314,17 +378,41 @@ class _CategoriesPageState extends State<CategoriesPage>
                       ),
                     ),
                     const SizedBox(height: 20),
+
                     const Text(
                       'Choose an icon',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: _icons.map((item) {
+                    const SizedBox(height: 5),
+                    Text(
+                      type == 'Expense'
+                          ? 'Expense icons'
+                          : 'Income icons',
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: availableIcons.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 4,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 10,
+                        childAspectRatio: 0.85,
+                      ),
+                      itemBuilder: (context, index) {
+                        final item = availableIcons[index];
                         final name = item['name'] as String;
                         final icon = item['icon'] as IconData;
+
                         final selected = selectedIcon == name;
 
                         return InkWell(
@@ -335,36 +423,63 @@ class _CategoriesPageState extends State<CategoriesPage>
                           },
                           borderRadius: BorderRadius.circular(12),
                           child: Container(
-                            width: 55,
-                            height: 55,
                             decoration: BoxDecoration(
                               color: selected
-                                  ? selectedColor.withOpacity(0.2)
-                                  : Colors.grey.withOpacity(0.08),
+                                  ? selectedColor.withOpacity(0.15)
+                                  : Colors.grey.withOpacity(0.06),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
                                 color: selected
                                     ? selectedColor
-                                    : Colors.transparent,
-                                width: 2,
+                                    : Colors.grey.withOpacity(0.15),
+                                width: selected ? 2 : 1,
                               ),
                             ),
-                            child: Icon(
-                              icon,
-                              color: selected
-                                  ? selectedColor
-                                  : Colors.grey.shade700,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  icon,
+                                  size: 25,
+                                  color: selected
+                                      ? selectedColor
+                                      : Colors.grey.shade700,
+                                ),
+                                const SizedBox(height: 5),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                  ),
+                                  child: Text(
+                                    name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: selected
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         );
-                      }).toList(),
+                      },
                     ),
-                    const SizedBox(height: 20),
+
+                    const SizedBox(height: 22),
+
                     const Text(
                       'Choose a color',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 12),
+
                     Wrap(
                       spacing: 12,
                       runSpacing: 12,
@@ -379,15 +494,17 @@ class _CategoriesPageState extends State<CategoriesPage>
                           },
                           borderRadius: BorderRadius.circular(30),
                           child: Container(
-                            width: 34,
-                            height: 34,
+                            width: 36,
+                            height: 36,
                             decoration: BoxDecoration(
                               color: color,
                               shape: BoxShape.circle,
                               border: selected
                                   ? Border.all(
-                                      color: Colors.black,
-                                      width: 2,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
+                                      width: 2.5,
                                     )
                                   : null,
                             ),
@@ -401,6 +518,62 @@ class _CategoriesPageState extends State<CategoriesPage>
                           ),
                         );
                       }).toList(),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // CATEGORY PREVIEW
+                    Center(
+                      child: Column(
+                        children: [
+                          const Text(
+                            'Preview',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selectedColor.withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                CircleAvatar(
+                                  radius: 18,
+                                  backgroundColor:
+                                      selectedColor.withOpacity(0.2),
+                                  child: Icon(
+                                    availableIcons.firstWhere(
+                                      (item) =>
+                                          item['name'] == selectedIcon,
+                                      orElse: () => availableIcons.last,
+                                    )['icon'] as IconData,
+                                    color: selectedColor,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  nameController.text.trim().isEmpty
+                                      ? 'Category name'
+                                      : nameController.text.trim(),
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: selectedColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -417,7 +590,9 @@ class _CategoriesPageState extends State<CategoriesPage>
                     if (name.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('Please enter a category name.'),
+                          content: Text(
+                            'Please enter a category name.',
+                          ),
                         ),
                       );
                       return;
@@ -438,7 +613,9 @@ class _CategoriesPageState extends State<CategoriesPage>
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Could not add category: $e'),
+                            content: Text(
+                              'Could not add category: $e',
+                            ),
                           ),
                         );
                       }
@@ -457,7 +634,8 @@ class _CategoriesPageState extends State<CategoriesPage>
   }
 
   Future<String> _saveStoreImage(XFile image) async {
-    final appDirectory = await getApplicationDocumentsDirectory();
+    final appDirectory =
+        await getApplicationDocumentsDirectory();
 
     final userId = DatabaseManager.instance.currentUserId;
 
@@ -488,6 +666,7 @@ class _CategoriesPageState extends State<CategoriesPage>
     return savedFile.path;
   }
 
+  // ADD STORE
   void _showAddStoreDialog() {
     final nameController = TextEditingController();
     final noteController = TextEditingController();
@@ -517,7 +696,9 @@ class _CategoriesPageState extends State<CategoriesPage>
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Could not select image: $e'),
+                      content: Text(
+                        'Could not select image: $e',
+                      ),
                     ),
                   );
                 }
@@ -548,7 +729,8 @@ class _CategoriesPageState extends State<CategoriesPage>
                                 fit: BoxFit.cover,
                               )
                             : Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.center,
                                 children: [
                                   Icon(
                                     Icons.add_a_photo_outlined,
@@ -602,7 +784,9 @@ class _CategoriesPageState extends State<CategoriesPage>
                           if (name.isEmpty) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('Please enter a store name.'),
+                                content: Text(
+                                  'Please enter a store name.',
+                                ),
                               ),
                             );
                             return;
@@ -640,7 +824,9 @@ class _CategoriesPageState extends State<CategoriesPage>
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text('Could not add store: $e'),
+                                  content: Text(
+                                    'Could not add store: $e',
+                                  ),
                                 ),
                               );
                             }
@@ -667,6 +853,7 @@ class _CategoriesPageState extends State<CategoriesPage>
     });
   }
 
+  // EXPENSE AND INCOME CATEGORY GRID
   Widget _buildCategoryTab(String type) {
     return StreamBuilder(
       stream: database.watchCategories(type: type),
@@ -698,10 +885,14 @@ class _CategoriesPageState extends State<CategoriesPage>
                 const SizedBox(height: 12),
                 Text(
                   'No $type categories yet',
-                  style: TextStyle(color: Colors.grey.shade600),
+                  style: TextStyle(
+                    color: Colors.grey.shade600,
+                  ),
                 ),
                 const SizedBox(height: 6),
-                const Text('Tap + to add your first category.'),
+                const Text(
+                  'Tap + to add your first category.',
+                ),
               ],
             ),
           );
@@ -709,7 +900,8 @@ class _CategoriesPageState extends State<CategoriesPage>
 
         return GridView.builder(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 90),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          gridDelegate:
+              const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 3,
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
@@ -751,7 +943,9 @@ class _CategoriesPageState extends State<CategoriesPage>
                     ),
                     const SizedBox(height: 9),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                      ),
                       child: Text(
                         category.name,
                         maxLines: 2,
@@ -773,6 +967,7 @@ class _CategoriesPageState extends State<CategoriesPage>
     );
   }
 
+  // STORES GRID
   Widget _buildStoresTab() {
     return StreamBuilder(
       stream: database.watchStores(),
@@ -810,7 +1005,9 @@ class _CategoriesPageState extends State<CategoriesPage>
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text('Add stores where you usually shop.'),
+                const Text(
+                  'Add stores where you usually shop.',
+                ),
               ],
             ),
           );
@@ -818,7 +1015,8 @@ class _CategoriesPageState extends State<CategoriesPage>
 
         return GridView.builder(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 90),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          gridDelegate:
+              const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
             crossAxisSpacing: 14,
             mainAxisSpacing: 14,
