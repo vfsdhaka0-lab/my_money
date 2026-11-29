@@ -75,9 +75,11 @@ class GoogleDriveService {
     }
   }
 
-  Future<void> deleteBackup() async {
-    // Verify that the Drive account matches the signed-in
-    // Firebase account before deleting anything.
+  /// Deletes this Firebase user's MyMoney backup from
+  /// the matching Google account's appDataFolder.
+  ///
+  /// Returns true if at least one backup was deleted.
+  Future<bool> deleteBackup() async {
     final client = await GoogleDriveAuth.instance
         .getClientForAutomaticRestore();
 
@@ -93,13 +95,22 @@ class GoogleDriveService {
 
       final files = existingFiles.files ?? [];
 
+      if (files.isEmpty) {
+        return false;
+      }
+
+      var deletedAny = false;
+
       for (final file in files) {
         final fileId = file.id;
 
-        if (fileId != null) {
-          await driveApi.files.delete(fileId);
-        }
+        if (fileId == null) continue;
+
+        await driveApi.files.delete(fileId);
+        deletedAny = true;
       }
+
+      return deletedAny;
     } finally {
       client.close();
     }
