@@ -1,3 +1,4 @@
+
 // ignore_for_file: deprecated_member_use
 
 import 'dart:math' as math;
@@ -450,16 +451,52 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   // Calculates outstanding debt as of the selected report end date.
-  // Payments before the report start date are included because they
-  // have already reduced the outstanding amount by the end date.
+  //
+  // The record amount is the starting outstanding amount.
+  // For old debt records, this is the remaining amount entered by the user.
+  //
+  // Only repayments dated on or after the record date and on or before
+  // the selected report end date are deducted.
+  //
+  // The report start date is intentionally not used here. This ensures
+  // that older repayments are included when calculating the balance
+  // still outstanding at the report end date.
   Map<String, int> _personWiseOutstandingTotals({
     required List borrowLends,
     required List borrowLendPayments,
     required String type,
   }) {
+    final recordById = {
+      for (final record in borrowLends) record.id: record,
+    };
+
     final paymentsByRecord = <int, int>{};
 
     for (final payment in borrowLendPayments) {
+      final record = recordById[payment.borrowLendId];
+
+      if (record == null || record.type != type) {
+        continue;
+      }
+
+      // A repayment must not be earlier than the record date.
+      final recordDate = DateTime(
+        record.date.year,
+        record.date.month,
+        record.date.day,
+      );
+
+      final paymentDate = DateTime(
+        payment.date.year,
+        payment.date.month,
+        payment.date.day,
+      );
+
+      if (paymentDate.isBefore(recordDate)) {
+        continue;
+      }
+
+      // Only count repayments up to the selected report end date.
       if (!_isOnOrBeforeEndDate(payment.date)) {
         continue;
       }
@@ -483,7 +520,10 @@ class _ReportsPageState extends State<ReportsPage> {
       final startingAmount = record.amountPaisa as int;
       final totalPaid = paymentsByRecord[record.id] ?? 0;
 
-      final remaining = math.max(0, startingAmount - totalPaid);
+      final remaining = math.max(
+        0,
+        startingAmount - totalPaid,
+      );
 
       if (remaining <= 0) {
         continue;
@@ -516,8 +556,11 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   // Cash movements are shown separately from income and expenses.
-  // Existing historical records do not count as cash movements.
-  // Actual repayments always count as cash movements.
+  //
+  // New Borrow records: money received.
+  // New Lend records: money given.
+  // Existing historical records: no original cash movement.
+  // Actual repayments: always count as cash movements.
   Map<String, int> _borrowLendCashMovements({
     required List borrowLends,
     required List borrowLendPayments,
@@ -947,11 +990,16 @@ class _ReportsPageState extends State<ReportsPage> {
     );
 
     List<List<String>> summaryRows(Map<String, int> totals) {
-      return totals.entries
-          .map((entry) => [
-                entry.key,
-                _pdfMoney(entry.value),
-              ])
+      final entries = totals.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+
+      return entries
+          .map(
+            (entry) => [
+              entry.key,
+              _pdfMoney(entry.value),
+            ],
+          )
           .toList();
     }
 
@@ -1176,8 +1224,7 @@ class _ReportsPageState extends State<ReportsPage> {
     }
 
     // 7. OUTSTANDING BORROW.
-    if (totalOutstandingBorrow > 0 ||
-        borrowOutstandingByPerson.isNotEmpty) {
+    if (totalOutstandingBorrow > 0) {
       sections.addAll([
         pw.Text(
           'Outstanding Borrow',
@@ -1208,8 +1255,7 @@ class _ReportsPageState extends State<ReportsPage> {
     }
 
     // 8. OUTSTANDING LEND.
-    if (totalOutstandingLend > 0 ||
-        lendOutstandingByPerson.isNotEmpty) {
+    if (totalOutstandingLend > 0) {
       sections.addAll([
         pw.Text(
           'Outstanding Lend',
@@ -1288,21 +1334,17 @@ class _ReportsPageState extends State<ReportsPage> {
             style: const pw.TextStyle(fontSize: 17),
           ),
           pw.SizedBox(height: 6),
-
           pw.Text(
             'Accounts: $firebaseAccountName',
             style: const pw.TextStyle(fontSize: 11),
           ),
-
           pw.SizedBox(height: 6),
           pw.Text(
             'Report Period: ${_dateText(startDate)} - '
             '${_dateText(endDate)}',
           ),
           pw.Divider(height: 28),
-
           ...sections,
-
           pw.SizedBox(height: 30),
           pw.Divider(),
           pw.Center(
