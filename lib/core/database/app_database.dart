@@ -1,3 +1,4 @@
+
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -255,6 +256,27 @@ class AppDatabase extends _$AppDatabase {
         borrowLendsExist != null ||
         borrowLendPaymentsExist != null ||
         adjustmentsExist != null;
+  }
+
+  // RESET ALL FINANCIAL DATA FOR THE CURRENT USER.
+  //
+  // Deletes records in child-first order so related records
+  // are removed before their parent records.
+  Future<void> resetAllFinancialData() async {
+    await transaction(() async {
+      await delete(duePayments).go();
+      await delete(borrowLendPayments).go();
+      await delete(accountAdjustments).go();
+
+      await delete(dues).go();
+      await delete(transfers).go();
+      await delete(borrowLends).go();
+      await delete(transactions).go();
+
+      await delete(stores).go();
+      await delete(categories).go();
+      await delete(accounts).go();
+    });
   }
 
   Future<int> addAccount({
