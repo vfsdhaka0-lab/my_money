@@ -1,5 +1,5 @@
 
-// ignore_for_file: deprecated_member_use
+ // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 
@@ -28,6 +28,10 @@ class _NewBorrowLendPageState extends State<NewBorrowLendPage> {
   int? _selectedAccountId;
   DateTime _selectedDate = DateTime.now();
   bool _isSaving = false;
+
+  // true = New record: money moves today.
+  // false = Existing record: old debt, no balance change.
+  bool _affectsAccountBalance = true;
 
   bool get _isBorrow =>
       widget.type.toLowerCase() == 'borrow';
@@ -99,6 +103,7 @@ class _NewBorrowLendPageState extends State<NewBorrowLendPage> {
         note: _noteController.text.trim().isEmpty
             ? null
             : _noteController.text.trim(),
+        affectsAccountBalance: _affectsAccountBalance,
       );
 
       if (!mounted) return;
@@ -106,9 +111,11 @@ class _NewBorrowLendPageState extends State<NewBorrowLendPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _isBorrow
-                ? 'Borrowed money added successfully.'
-                : 'Lent money added successfully.',
+            !_affectsAccountBalance
+                ? 'Existing debt added successfully.'
+                : _isBorrow
+                    ? 'Borrowed money added successfully.'
+                    : 'Lent money added successfully.',
           ),
         ),
       );
@@ -192,6 +199,98 @@ class _NewBorrowLendPageState extends State<NewBorrowLendPage> {
             ),
             const SizedBox(height: 22),
 
+            // RECORD TYPE
+
+            const Text(
+              'Record Type',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+
+            RadioListTile<bool>(
+              value: true,
+              groupValue: _affectsAccountBalance,
+              activeColor: color,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+              ),
+              title: const Text(
+                'New (Money moves today)',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                _isBorrow
+                    ? 'Money received today will increase your account balance.'
+                    : 'Money given today will decrease your account balance.',
+              ),
+              onChanged: _isSaving
+                  ? null
+                  : (value) {
+                      setState(() {
+                        _affectsAccountBalance = value!;
+                      });
+                    },
+            ),
+
+            RadioListTile<bool>(
+              value: false,
+              groupValue: _affectsAccountBalance,
+              activeColor: color,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+              ),
+              title: const Text(
+                'Existing (Old debt)',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Record an old unpaid debt without changing any account balance.',
+              ),
+              onChanged: _isSaving
+                  ? null
+                  : (value) {
+                      setState(() {
+                        _affectsAccountBalance = value!;
+                      });
+                    },
+            ),
+
+            if (!_affectsAccountBalance)
+              Container(
+                margin: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      color: Colors.orange,
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Enter only the remaining unpaid amount. '
+                        'Do not enter the original amount or money '
+                        'already repaid. Your account balance will '
+                        'not change when this record is saved.',
+                        style: TextStyle(
+                          color: Colors.black87,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+            const SizedBox(height: 22),
+
+            // PERSON NAME
+
             const Text(
               'Person Name',
               style: TextStyle(fontWeight: FontWeight.w600),
@@ -216,9 +315,15 @@ class _NewBorrowLendPageState extends State<NewBorrowLendPage> {
             ),
             const SizedBox(height: 18),
 
-            const Text(
-              'Amount',
-              style: TextStyle(fontWeight: FontWeight.w600),
+            // AMOUNT
+
+            Text(
+              _affectsAccountBalance
+                  ? 'Amount'
+                  : 'Remaining Unpaid Amount',
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 8),
             TextFormField(
@@ -247,6 +352,8 @@ class _NewBorrowLendPageState extends State<NewBorrowLendPage> {
               },
             ),
             const SizedBox(height: 18),
+
+            // ACCOUNT
 
             const Text(
               'Account',
@@ -318,6 +425,8 @@ class _NewBorrowLendPageState extends State<NewBorrowLendPage> {
             ),
             const SizedBox(height: 18),
 
+            // DATE
+
             const Text(
               'Date',
               style: TextStyle(fontWeight: FontWeight.w600),
@@ -338,6 +447,8 @@ class _NewBorrowLendPageState extends State<NewBorrowLendPage> {
             ),
             const SizedBox(height: 18),
 
+            // NOTE
+
             const Text(
               'Note (Optional)',
               style: TextStyle(fontWeight: FontWeight.w600),
@@ -354,6 +465,8 @@ class _NewBorrowLendPageState extends State<NewBorrowLendPage> {
               ),
             ),
             const SizedBox(height: 28),
+
+            // SAVE BUTTON
 
             SizedBox(
               height: 52,
@@ -376,9 +489,11 @@ class _NewBorrowLendPageState extends State<NewBorrowLendPage> {
                         ),
                       )
                     : Text(
-                        _isBorrow
-                            ? 'Save Borrowed Money'
-                            : 'Save Lent Money',
+                        !_affectsAccountBalance
+                            ? 'Save Existing Debt'
+                            : _isBorrow
+                                ? 'Save Borrowed Money'
+                                : 'Save Lent Money',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
