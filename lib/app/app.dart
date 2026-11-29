@@ -1,10 +1,16 @@
 
-// ignore_for_file: deprecated_member_use
+ // ignore_for_file: deprecated_member_use
+
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../core/backup/google_drive_auth.dart';
+import '../core/backup/google_drive_service.dart';
+import '../core/backup/backup_manager.dart';
 import '../core/backup/backup_restore_service.dart';
 import '../core/backup/automatic_backup_service.dart';
 import '../shared/database_instance.dart';
@@ -345,7 +351,6 @@ class _HomePageState extends State<HomePage> {
       },
       child: Scaffold(
         key: _scaffoldKey,
-
         appBar: selectedIndex == 2 ||
                 selectedIndex == 4 ||
                 selectedIndex == 5 ||
@@ -371,7 +376,6 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
-
         drawer: Drawer(
           child: ListView(
             padding: EdgeInsets.zero,
@@ -392,7 +396,6 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
-
               ListTile(
                 leading: const Icon(
                   Icons.account_balance_wallet_outlined,
@@ -401,7 +404,6 @@ class _HomePageState extends State<HomePage> {
                 selected: selectedIndex == 0,
                 onTap: () => selectPage(0),
               ),
-
               ListTile(
                 leading: const Icon(
                   Icons.receipt_long_outlined,
@@ -410,64 +412,52 @@ class _HomePageState extends State<HomePage> {
                 selected: selectedIndex == 1,
                 onTap: () => selectPage(1),
               ),
-
               const Divider(),
-
               ListTile(
                 leading: const Icon(Icons.category_outlined),
                 title: const Text('Categories & Stores'),
                 selected: selectedIndex == 2,
                 onTap: () => selectPage(2),
               ),
-
               ListTile(
                 leading: const Icon(Icons.receipt_outlined),
                 title: const Text('Due Management'),
                 selected: selectedIndex == 3,
                 onTap: () => selectPage(3),
               ),
-
               ListTile(
                 leading: const Icon(Icons.swap_horiz_rounded),
                 title: const Text('Borrow & Lend'),
                 selected: selectedIndex == 4,
                 onTap: () => selectPage(4),
               ),
-
               const Divider(),
-
               ListTile(
                 leading: const Icon(Icons.analytics_outlined),
                 title: const Text('Financial Reports'),
                 selected: selectedIndex == 6,
                 onTap: () => selectPage(6),
               ),
-
               ListTile(
                 leading: const Icon(Icons.calendar_month_outlined),
                 title: const Text('Financial Calendar'),
                 selected: selectedIndex == 7,
                 onTap: () => selectPage(7),
               ),
-
               ListTile(
                 leading: const Icon(Icons.cloud_sync_outlined),
                 title: const Text('Backup & Restore'),
                 selected: selectedIndex == 5,
                 onTap: () => selectPage(5),
               ),
-
               const Divider(),
-
               ListTile(
                 leading: const Icon(Icons.person_outline),
                 title: const Text('My Account'),
                 selected: selectedIndex == 8,
                 onTap: () => selectPage(8),
               ),
-
               const Divider(),
-
               ListTile(
                 leading: const Icon(Icons.info_outline),
                 title: const Text('About MyMoney'),
@@ -485,7 +475,6 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
-
         body: IndexedStack(
           index: selectedIndex,
           children: [
@@ -500,7 +489,6 @@ class _HomePageState extends State<HomePage> {
             const MyAccountPage(),
           ],
         ),
-
         bottomNavigationBar: NavigationBar(
           selectedIndex: selectedIndex < 2 ? selectedIndex : 0,
           onDestinationSelected: (index) {
@@ -526,10 +514,17 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-class MyAccountPage extends StatelessWidget {
+class MyAccountPage extends StatefulWidget {
   const MyAccountPage({super.key});
 
+  @override
+  State<MyAccountPage> createState() => _MyAccountPageState();
+}
+
+class _MyAccountPageState extends State<MyAccountPage> {
   static const Color primary = Color(0xFF4FA38D);
+
+  bool _isResetting = false;
 
   Future<void> _signOut(BuildContext context) async {
     final shouldSignOut = await showDialog<bool>(
@@ -579,6 +574,188 @@ class MyAccountPage extends StatelessWidget {
     }
   }
 
+  Future<bool> _confirmReset(BuildContext context) async {
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text(
+            'Reset All Data?',
+            style: TextStyle(
+              color: Colors.red,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: const Text(
+            'This will permanently delete ALL MyMoney data '
+            'for the currently signed-in account:\n\n'
+            '• Accounts and balances\n'
+            '• Transactions and transfers\n'
+            '• Categories and stores\n'
+            '• Dues and payments\n'
+            '• Borrow & Lend records and payments\n'
+            '• Balance adjustment history\n'
+            '• Store images\n'
+            '• Google Drive backup\n\n'
+            'Your Google/Firebase login will remain active. '
+            'Other MyMoney accounts will not be affected.\n\n'
+            'This action cannot be undone. Make sure you have '
+            'saved anything you want to keep.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.red.shade700,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Reset Everything'),
+            ),
+          ],
+        );
+      },
+    );
+
+    return result == true;
+  }
+
+  Future<void> _resetAllData(BuildContext context) async {
+    if (_isResetting) return;
+
+    final shouldReset = await _confirmReset(context);
+
+    if (!shouldReset || !context.mounted) return;
+
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please sign in before resetting data.'),
+        ),
+      );
+      return;
+    }
+
+    final userId = user.uid;
+
+    if (DatabaseManager.instance.currentUserId != userId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Your account database is not ready. Please try again.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isResetting = true;
+    });
+
+    var backupLockAcquired = false;
+    var automaticBackupPaused = false;
+    var resetSucceeded = false;
+
+    try {
+      // Block new manual and automatic backup uploads.
+      // Wait for any upload already in progress.
+      await BackupManager.instance.beginReset();
+      backupLockAcquired = true;
+
+      // Stop scheduled automatic uploads and wait for
+      // any automatic backup operation already running.
+      await AutomaticBackupService.instance.pauseAndWait();
+      automaticBackupPaused = true;
+
+      // Delete the cloud backup before clearing local data.
+      // If this fails, the local financial data is preserved.
+      await GoogleDriveService.instance.deleteBackup();
+
+      // Clear only the currently active user's database.
+      await database.resetAllFinancialData();
+
+      // Delete only this Firebase user's store images.
+      final appDirectory =
+          await getApplicationDocumentsDirectory();
+
+      final imageDirectory = Directory(
+        p.join(
+          appDirectory.path,
+          'store_images_$userId',
+        ),
+      );
+
+      if (await imageDirectory.exists()) {
+        await imageDirectory.delete(recursive: true);
+      }
+
+      resetSucceeded = true;
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Reset failed. Your data was not fully reset: $error',
+            ),
+            duration: const Duration(seconds: 7),
+          ),
+        );
+      }
+    } finally {
+      // Unlock backups before restarting automatic backup.
+      if (backupLockAcquired) {
+        BackupManager.instance.endReset();
+      }
+
+      // Resume automatic backup whether reset succeeded or
+      // failed, so the user's existing data remains protected.
+      if (automaticBackupPaused) {
+        try {
+          await AutomaticBackupService.instance.resumeAfterReset();
+        } catch (error) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Automatic backup could not restart: $error',
+                ),
+              ),
+            );
+          }
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          _isResetting = false;
+        });
+      }
+    }
+
+    if (!context.mounted || !resetSucceeded) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'All MyMoney data and the Google Drive backup were reset. '
+          'You are still signed in.',
+        ),
+        duration: Duration(seconds: 5),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
@@ -588,7 +765,6 @@ class MyAccountPage extends StatelessWidget {
       child: Column(
         children: [
           const SizedBox(height: 25),
-
           CircleAvatar(
             radius: 55,
             backgroundColor: primary.withValues(alpha: 0.15),
@@ -603,9 +779,7 @@ class MyAccountPage extends StatelessWidget {
                   )
                 : null,
           ),
-
           const SizedBox(height: 18),
-
           Text(
             user?.displayName ?? 'MyMoney User',
             textAlign: TextAlign.center,
@@ -614,9 +788,7 @@ class MyAccountPage extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
-
           const SizedBox(height: 7),
-
           Text(
             user?.email ?? 'No email available',
             textAlign: TextAlign.center,
@@ -625,9 +797,7 @@ class MyAccountPage extends StatelessWidget {
               color: Colors.grey.shade600,
             ),
           ),
-
           const SizedBox(height: 35),
-
           Card(
             elevation: 0,
             child: Padding(
@@ -679,13 +849,48 @@ class MyAccountPage extends StatelessWidget {
               ),
             ),
           ),
-
           const SizedBox(height: 30),
 
+          // Reset All Data button.
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: user == null || _isResetting
+                  ? null
+                  : () => _resetAllData(context),
+              icon: _isResetting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Icon(Icons.delete_forever_outlined),
+              label: Text(
+                _isResetting
+                    ? 'Resetting Data...'
+                    : 'Reset All Data',
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red.shade700,
+                side: BorderSide(
+                  color: Colors.red.shade400,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 15,
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // Sign Out button.
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: user == null
+              onPressed: user == null || _isResetting
                   ? null
                   : () => _signOut(context),
               icon: const Icon(Icons.logout),
