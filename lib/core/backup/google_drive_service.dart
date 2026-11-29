@@ -75,6 +75,36 @@ class GoogleDriveService {
     }
   }
 
+  Future<void> deleteBackup() async {
+    // Verify that the Drive account matches the signed-in
+    // Firebase account before deleting anything.
+    final client = await GoogleDriveAuth.instance
+        .getClientForAutomaticRestore();
+
+    try {
+      final driveApi = drive.DriveApi(client);
+
+      final existingFiles = await driveApi.files.list(
+        spaces: 'appDataFolder',
+        q: "name = '$backupFileName' and trashed = false",
+        pageSize: 100,
+        $fields: 'files(id,name)',
+      );
+
+      final files = existingFiles.files ?? [];
+
+      for (final file in files) {
+        final fileId = file.id;
+
+        if (fileId != null) {
+          await driveApi.files.delete(fileId);
+        }
+      }
+    } finally {
+      client.close();
+    }
+  }
+
   Future<File?> downloadBackup() async {
     final client =
         await GoogleDriveAuth.instance.getAuthenticatedClient();
