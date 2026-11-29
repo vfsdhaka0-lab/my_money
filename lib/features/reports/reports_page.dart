@@ -4,6 +4,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -129,6 +130,24 @@ class _ReportsPageState extends State<ReportsPage> {
     return 'BDT $sign$taka.$remainder';
   }
 
+  String _firebaseAccountName() {
+    final user = FirebaseAuth.instance.currentUser;
+
+    final displayName = user?.displayName?.trim();
+
+    if (displayName != null && displayName.isNotEmpty) {
+      return displayName;
+    }
+
+    final email = user?.email?.trim();
+
+    if (email != null && email.isNotEmpty) {
+      return email;
+    }
+
+    return 'Unknown Account';
+  }
+
   Widget _sectionTitle(String title) {
     return Padding(
       padding: const EdgeInsets.only(
@@ -204,7 +223,6 @@ class _ReportsPageState extends State<ReportsPage> {
     );
   }
 
-  // TOTAL BALANCE ADJUSTMENTS IN THE SELECTED REPORT PERIOD.
   int _totalBalanceAdjustments(List accountAdjustments) {
     var total = 0;
 
@@ -217,8 +235,6 @@ class _ReportsPageState extends State<ReportsPage> {
     return total;
   }
 
-  // CALCULATE ACCOUNT BALANCE.
-  // Includes all historical balance adjustments.
   int _accountBalance({
     required dynamic account,
     required List transactions,
@@ -230,7 +246,6 @@ class _ReportsPageState extends State<ReportsPage> {
   }) {
     var balance = account.openingBalancePaisa as int;
 
-    // Income and expenses.
     for (final item in transactions) {
       if (item.accountId != account.id) {
         continue;
@@ -243,14 +258,12 @@ class _ReportsPageState extends State<ReportsPage> {
       }
     }
 
-    // Store due payments.
     for (final payment in duePayments) {
       if (payment.accountId == account.id) {
         balance -= payment.amountPaisa as int;
       }
     }
 
-    // Account transfers.
     for (final transfer in transfers) {
       if (transfer.fromAccountId == account.id) {
         balance -= transfer.amountPaisa as int;
@@ -261,7 +274,6 @@ class _ReportsPageState extends State<ReportsPage> {
       }
     }
 
-    // Original borrowing and lending amounts.
     for (final item in borrowLends) {
       if (item.accountId != account.id) {
         continue;
@@ -278,7 +290,6 @@ class _ReportsPageState extends State<ReportsPage> {
       for (final item in borrowLends) item.id: item,
     };
 
-    // Borrow and lend repayments.
     for (final payment in borrowLendPayments) {
       if (payment.accountId != account.id) {
         continue;
@@ -297,7 +308,6 @@ class _ReportsPageState extends State<ReportsPage> {
       }
     }
 
-    // Balance adjustments.
     for (final adjustment in accountAdjustments) {
       if (adjustment.accountId == account.id) {
         balance += adjustment.amountPaisa as int;
@@ -307,7 +317,6 @@ class _ReportsPageState extends State<ReportsPage> {
     return balance;
   }
 
-  // BUILD A COMBINED PAYMENT HISTORY.
   List<Map<String, dynamic>> _paymentHistoryRecords({
     required List accounts,
     required List duePayments,
@@ -329,7 +338,6 @@ class _ReportsPageState extends State<ReportsPage> {
 
     final records = <Map<String, dynamic>>[];
 
-    // Store due payments.
     for (final payment in duePayments) {
       if (!_isInSelectedRange(payment.date)) {
         continue;
@@ -354,7 +362,6 @@ class _ReportsPageState extends State<ReportsPage> {
       });
     }
 
-    // Borrow and lend repayments.
     for (final payment in borrowLendPayments) {
       if (!_isInSelectedRange(payment.date)) {
         continue;
@@ -393,7 +400,6 @@ class _ReportsPageState extends State<ReportsPage> {
     return records;
   }
 
-  // STORE-WISE TOTAL DUE PAYMENTS.
   Map<String, int> _storeWiseDueTotals({
     required List duePayments,
     required List dues,
@@ -425,7 +431,6 @@ class _ReportsPageState extends State<ReportsPage> {
     return totals;
   }
 
-  // PERSON-WISE TOTAL BORROW AND LEND.
   Map<String, int> _personWiseCompletedTotals({
     required List borrowLends,
     required List borrowLendPayments,
@@ -465,7 +470,6 @@ class _ReportsPageState extends State<ReportsPage> {
     return totals;
   }
 
-  // BUILD A REUSABLE SUMMARY LIST.
   Widget _buildGroupedTotals({
     required String title,
     required Map<String, int> totals,
@@ -527,7 +531,6 @@ class _ReportsPageState extends State<ReportsPage> {
     );
   }
 
-  // PAYMENT HISTORY SECTION.
   Widget _buildPaymentHistory({
     required List accounts,
     required List duePayments,
@@ -567,7 +570,6 @@ class _ReportsPageState extends State<ReportsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionTitle('Payment History'),
-
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -608,9 +610,7 @@ class _ReportsPageState extends State<ReportsPage> {
             }).toList(),
           ),
         ),
-
         const SizedBox(height: 8),
-
         if (filteredRecords.isEmpty)
           _emptyMessage('No completed payments in this period.')
         else
@@ -729,7 +729,6 @@ class _ReportsPageState extends State<ReportsPage> {
     );
   }
 
-  // EXPORT FINANCIAL REPORT AS PDF.
   Future<void> _exportPdf({
     required int totalIncome,
     required int totalExpense,
@@ -751,7 +750,6 @@ class _ReportsPageState extends State<ReportsPage> {
 
     final netIncome = totalIncome - totalExpense;
 
-    // Individual account balances.
     final accountRows = accounts.map((account) {
       final balance = _accountBalance(
         account: account,
@@ -769,7 +767,6 @@ class _ReportsPageState extends State<ReportsPage> {
       ];
     }).toList();
 
-    // Total balance of all accounts.
     final totalAccountBalance = accounts.fold<int>(
       0,
       (total, account) {
@@ -786,10 +783,7 @@ class _ReportsPageState extends State<ReportsPage> {
       },
     );
 
-    // Account names for the PDF header.
-    final accountNames = accounts
-        .map((account) => account.name.toString())
-        .toList();
+    final firebaseAccountName = _firebaseAccountName();
 
     final paymentRecords = _paymentHistoryRecords(
       accounts: accounts,
@@ -837,7 +831,6 @@ class _ReportsPageState extends State<ReportsPage> {
           .toList();
     }
 
-    // Only sections containing data are added to this list.
     final sections = <pw.Widget>[];
 
     // 1. ACCOUNT BALANCE SUMMARY.
@@ -872,7 +865,7 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 2. INCOME, EXPENSES AND BALANCE ADJUSTMENTS.
+    // 2. INCOME AND EXPENSES.
     if (totalIncome != 0 ||
         totalExpense != 0 ||
         totalAdjustments != 0) {
@@ -947,7 +940,7 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 4. MONTHLY INCOME & EXPENSES.
+    // 4. MONTHLY INCOME AND EXPENSES.
     if (visibleMonths.isNotEmpty) {
       sections.addAll([
         pw.Text(
@@ -959,11 +952,7 @@ class _ReportsPageState extends State<ReportsPage> {
         ),
         pw.SizedBox(height: 10),
         pw.TableHelper.fromTextArray(
-          headers: [
-            'Month',
-            'Income',
-            'Expenses',
-          ],
+          headers: ['Month', 'Income', 'Expenses'],
           data: visibleMonths.map((month) {
             final values = monthlyTotals[month]!;
 
@@ -1009,7 +998,7 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 6. TOTAL BORROW - PERSON WISE.
+    // 6. TOTAL BORROW.
     if (borrowTotals.isNotEmpty) {
       sections.addAll([
         pw.Text(
@@ -1034,7 +1023,7 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 7. TOTAL LEND - PERSON WISE.
+    // 7. TOTAL LEND.
     if (lendTotals.isNotEmpty) {
       sections.addAll([
         pw.Text(
@@ -1095,7 +1084,6 @@ class _ReportsPageState extends State<ReportsPage> {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
         build: (context) => [
-          // PDF HEADER.
           pw.Text(
             'MyMoney',
             style: pw.TextStyle(
@@ -1110,12 +1098,11 @@ class _ReportsPageState extends State<ReportsPage> {
           ),
           pw.SizedBox(height: 6),
 
-          if (accountNames.isNotEmpty)
-            pw.Text(
-              '${accountNames.length == 1 ? 'Account' : 'Accounts'}: '
-              '${accountNames.join(', ')}',
-              style: const pw.TextStyle(fontSize: 11),
-            ),
+          // FIREBASE USER NAME, NOT FINANCIAL ACCOUNT NAMES.
+          pw.Text(
+            'Accounts: $firebaseAccountName',
+            style: const pw.TextStyle(fontSize: 11),
+          ),
 
           pw.SizedBox(height: 6),
           pw.Text(
@@ -1126,7 +1113,6 @@ class _ReportsPageState extends State<ReportsPage> {
 
           ...sections,
 
-          // FOOTER.
           pw.SizedBox(height: 30),
           pw.Divider(),
           pw.Center(
@@ -1203,7 +1189,6 @@ class _ReportsPageState extends State<ReportsPage> {
           (monthlyTotals[key]![type] ?? 0) + amount;
     }
 
-    // Original transaction payments.
     for (final transaction in transactions) {
       if (!_isInSelectedRange(transaction.date)) {
         continue;
@@ -1237,7 +1222,6 @@ class _ReportsPageState extends State<ReportsPage> {
       }
     }
 
-    // Later payments for store dues.
     for (final payment in duePayments) {
       if (!_isInSelectedRange(payment.date)) {
         continue;
@@ -1273,8 +1257,6 @@ class _ReportsPageState extends State<ReportsPage> {
       }
     }
 
-    // Balance adjustments are deliberately NOT included
-    // in income, expenses, monthly totals or net income.
     final netBalance = totalIncome - totalExpense;
 
     final sortedCategories = categoryTotals.entries.toList()
@@ -1303,7 +1285,6 @@ class _ReportsPageState extends State<ReportsPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 30),
       children: [
-        // DATE FILTER.
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -1425,7 +1406,6 @@ class _ReportsPageState extends State<ReportsPage> {
 
         const SizedBox(height: 12),
 
-        // EXPORT PDF BUTTON.
         SizedBox(
           width: double.infinity,
           child: ElevatedButton.icon(
@@ -1470,7 +1450,6 @@ class _ReportsPageState extends State<ReportsPage> {
           ),
         ),
 
-        // INCOME AND EXPENSES.
         _sectionTitle('Income & Expenses'),
 
         Row(
@@ -1526,7 +1505,6 @@ class _ReportsPageState extends State<ReportsPage> {
           ),
         ),
 
-        // BALANCE ADJUSTMENTS.
         _sectionTitle('Balance Adjustments'),
 
         Container(
@@ -1576,7 +1554,6 @@ class _ReportsPageState extends State<ReportsPage> {
           ),
         ),
 
-        // EXPENSE CATEGORIES.
         _sectionTitle('Expense by Category'),
 
         if (sortedCategories.isEmpty)
@@ -1640,7 +1617,6 @@ class _ReportsPageState extends State<ReportsPage> {
             );
           }),
 
-        // MONTHLY TREND.
         _sectionTitle('Monthly Income & Expenses'),
 
         if (visibleMonths.isEmpty)
@@ -1709,7 +1685,6 @@ class _ReportsPageState extends State<ReportsPage> {
             ),
           ),
 
-        // ACCOUNT BALANCES.
         _sectionTitle('Account Balance Summary'),
 
         if (accounts.isEmpty)
@@ -1771,7 +1746,6 @@ class _ReportsPageState extends State<ReportsPage> {
             );
           }),
 
-        // STORE-WISE TOTAL DUE PAYMENTS.
         _buildGroupedTotals(
           title: 'Store-wise Total Due Payments',
           totals: _storeWiseDueTotals(
@@ -1782,7 +1756,6 @@ class _ReportsPageState extends State<ReportsPage> {
           color: Colors.red,
         ),
 
-        // COMPLETED BORROW REPAYMENTS BY PERSON.
         _buildGroupedTotals(
           title: 'Total Borrow — Person Wise',
           totals: _personWiseCompletedTotals(
@@ -1796,7 +1769,6 @@ class _ReportsPageState extends State<ReportsPage> {
               'No completed borrow payments in this period.',
         ),
 
-        // COMPLETED LEND REPAYMENTS BY PERSON.
         _buildGroupedTotals(
           title: 'Total Lend — Person Wise',
           totals: _personWiseCompletedTotals(
@@ -1810,7 +1782,6 @@ class _ReportsPageState extends State<ReportsPage> {
               'No completed lend payments in this period.',
         ),
 
-        // COMPLETED PAYMENT HISTORY.
         _buildPaymentHistory(
           accounts: accounts,
           duePayments: duePayments,
