@@ -3,21 +3,22 @@ import 'package:drift/drift.dart';
 class BorrowLends extends Table {
   IntColumn get id => integer().autoIncrement()();
 
-  // borrow or lend.
   TextColumn get type => text()();
 
-  // Person's name.
   TextColumn get personName => text()();
 
-  // Account receiving or paying the original amount.
   IntColumn get accountId => integer()();
 
-  // Original amount in paisa.
   IntColumn get amountPaisa => integer()();
 
   DateTimeColumn get date => dateTime()();
 
   TextColumn get note => text().nullable()();
+
+  // Whether this record changes the account balance.
+  // Existing records default to true during migration.
+  BoolColumn get affectsAccountBalance =>
+      boolean().withDefault(const Constant(true))();
 
   DateTimeColumn get createdAt =>
       dateTime().withDefault(currentDateAndTime)();
