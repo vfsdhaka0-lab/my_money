@@ -1,5 +1,5 @@
 
-// ignore_for_file: deprecated_member_use
+ // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 
@@ -35,6 +35,9 @@ class _BorrowLendDetailsPageState
 
   bool get _isBorrow =>
       widget.record.type.toLowerCase() == 'borrow';
+
+  bool get _isExistingDebt =>
+      !widget.record.affectsAccountBalance;
 
   @override
   Widget build(BuildContext context) {
@@ -109,9 +112,69 @@ class _BorrowLendDetailsPageState
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    const SizedBox(height: 14),
+
+                    // RECORD TYPE
+
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _isExistingDebt
+                            ? Colors.orange.withOpacity(0.12)
+                            : Colors.blue.withOpacity(0.10),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _isExistingDebt
+                                ? Icons.history
+                                : Icons.account_balance_wallet,
+                            size: 19,
+                            color: _isExistingDebt
+                                ? Colors.orange.shade800
+                                : Colors.blue,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _isExistingDebt
+                                      ? 'Existing Debt (Old Record)'
+                                      : 'New Record',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: _isExistingDebt
+                                        ? Colors.orange.shade800
+                                        : Colors.blue,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _isExistingDebt
+                                      ? 'Original entry does not affect account balance.'
+                                      : 'Original entry affects account balance.',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 20),
+
                     _amountRow(
-                      'Original Amount',
+                      'Remaining Starting Amount',
                       widget.record.amountPaisa,
                     ),
                     const SizedBox(height: 12),
