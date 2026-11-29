@@ -308,7 +308,6 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   // BUILD A COMBINED PAYMENT HISTORY.
-  // Store due payments, borrow repayments and lend repayments.
   List<Map<String, dynamic>> _paymentHistoryRecords({
     required List accounts,
     required List duePayments,
@@ -815,11 +814,284 @@ class _ReportsPageState extends State<ReportsPage> {
           .toList();
     }
 
+    // Prepare account names for the PDF header.
+    final accountNames = accounts
+        .map((account) => account.name.toString())
+        .toList();
+
+    // Build only sections that contain data.
+    final sections = <pw.Widget>[];
+
+    // 1. ACCOUNT BALANCE SUMMARY.
+    if (accountRows.isNotEmpty) {
+      sections.addAll([
+        pw.Text(
+          'Account Balance Summary',
+          style: pw.TextStyle(
+            fontSize: 17,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 10),
+        pw.TableHelper.fromTextArray(
+          headers: ['Account', 'Balance'],
+          data: accountRows,
+          headerStyle: pw.TextStyle(
+            fontWeight: pw.FontWeight.bold,
+          ),
+          headerDecoration: pw.BoxDecoration(
+            color: PdfColors.grey300,
+          ),
+        ),
+        pw.SizedBox(height: 24),
+      ]);
+    }
+
+    // 2. INCOME, EXPENSES AND BALANCE ADJUSTMENTS.
+    if (totalIncome != 0 ||
+        totalExpense != 0 ||
+        totalAdjustments != 0) {
+      final incomeExpenseRows = <List<String>>[];
+
+      if (totalIncome != 0) {
+        incomeExpenseRows.add([
+          'Total Income',
+          _pdfMoney(totalIncome),
+        ]);
+      }
+
+      if (totalExpense != 0) {
+        incomeExpenseRows.add([
+          'Total Expenses',
+          _pdfMoney(totalExpense),
+        ]);
+      }
+
+      if (totalIncome != 0 || totalExpense != 0) {
+        incomeExpenseRows.add([
+          'Net Income',
+          _pdfMoney(netIncome),
+        ]);
+      }
+
+      if (totalAdjustments != 0) {
+        incomeExpenseRows.add([
+          'Balance Adjustments',
+          _pdfMoney(totalAdjustments),
+        ]);
+      }
+
+      sections.addAll([
+        pw.Text(
+          'Income & Expenses',
+          style: pw.TextStyle(
+            fontSize: 17,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 10),
+        pw.TableHelper.fromTextArray(
+          headers: ['Description', 'Amount'],
+          data: incomeExpenseRows,
+          headerStyle: pw.TextStyle(
+            fontWeight: pw.FontWeight.bold,
+          ),
+          cellAlignment: pw.Alignment.centerLeft,
+          headerDecoration: pw.BoxDecoration(
+            color: PdfColors.grey300,
+          ),
+        ),
+        pw.SizedBox(height: 24),
+      ]);
+    }
+
+    // 3. EXPENSE BY CATEGORY.
+    if (sortedCategories.isNotEmpty) {
+      sections.addAll([
+        pw.Text(
+          'Expense by Category',
+          style: pw.TextStyle(
+            fontSize: 17,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 10),
+        pw.TableHelper.fromTextArray(
+          headers: ['Category', 'Amount', 'Percentage'],
+          data: sortedCategories.map((entry) {
+            final name = categoryNames[entry.key] ??
+                'Unknown Category';
+
+            final percentage = totalExpense == 0
+                ? 0.0
+                : entry.value / totalExpense * 100;
+
+            return [
+              name,
+              _pdfMoney(entry.value as int),
+              '${percentage.toStringAsFixed(1)}%',
+            ];
+          }).toList(),
+          headerStyle: pw.TextStyle(
+            fontWeight: pw.FontWeight.bold,
+          ),
+          headerDecoration: pw.BoxDecoration(
+            color: PdfColors.grey300,
+          ),
+        ),
+        pw.SizedBox(height: 24),
+      ]);
+    }
+
+    // 4. MONTHLY INCOME & EXPENSES.
+    if (visibleMonths.isNotEmpty) {
+      sections.addAll([
+        pw.Text(
+          'Monthly Income & Expenses',
+          style: pw.TextStyle(
+            fontSize: 17,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 10),
+        pw.TableHelper.fromTextArray(
+          headers: [
+            'Month',
+            'Income',
+            'Expenses',
+          ],
+          data: visibleMonths.map((month) {
+            final values = monthlyTotals[month]!;
+
+            return [
+              _monthText(month),
+              _pdfMoney(values['income'] ?? 0),
+              _pdfMoney(values['expense'] ?? 0),
+            ];
+          }).toList(),
+          headerStyle: pw.TextStyle(
+            fontWeight: pw.FontWeight.bold,
+          ),
+          headerDecoration: pw.BoxDecoration(
+            color: PdfColors.grey300,
+          ),
+        ),
+        pw.SizedBox(height: 24),
+      ]);
+    }
+
+    // 5. STORE-WISE TOTAL DUE PAYMENTS.
+    if (storeTotals.isNotEmpty) {
+      sections.addAll([
+        pw.Text(
+          'Store-wise Total Due Payments',
+          style: pw.TextStyle(
+            fontSize: 17,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 10),
+        pw.TableHelper.fromTextArray(
+          headers: ['Store', 'Total Paid'],
+          data: summaryRows(storeTotals),
+          headerStyle: pw.TextStyle(
+            fontWeight: pw.FontWeight.bold,
+          ),
+          headerDecoration: pw.BoxDecoration(
+            color: PdfColors.grey300,
+          ),
+        ),
+        pw.SizedBox(height: 24),
+      ]);
+    }
+
+    // 6. TOTAL BORROW - PERSON WISE.
+    if (borrowTotals.isNotEmpty) {
+      sections.addAll([
+        pw.Text(
+          'Total Borrow',
+          style: pw.TextStyle(
+            fontSize: 17,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 10),
+        pw.TableHelper.fromTextArray(
+          headers: ['Person', 'Total Paid'],
+          data: summaryRows(borrowTotals),
+          headerStyle: pw.TextStyle(
+            fontWeight: pw.FontWeight.bold,
+          ),
+          headerDecoration: pw.BoxDecoration(
+            color: PdfColors.grey300,
+          ),
+        ),
+        pw.SizedBox(height: 24),
+      ]);
+    }
+
+    // 7. TOTAL LEND - PERSON WISE.
+    if (lendTotals.isNotEmpty) {
+      sections.addAll([
+        pw.Text(
+          'Total Lend',
+          style: pw.TextStyle(
+            fontSize: 17,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 10),
+        pw.TableHelper.fromTextArray(
+          headers: ['Person', 'Total Received'],
+          data: summaryRows(lendTotals),
+          headerStyle: pw.TextStyle(
+            fontWeight: pw.FontWeight.bold,
+          ),
+          headerDecoration: pw.BoxDecoration(
+            color: PdfColors.grey300,
+          ),
+        ),
+        pw.SizedBox(height: 24),
+      ]);
+    }
+
+    // 8. PAYMENT HISTORY.
+    if (paymentRows.isNotEmpty) {
+      sections.addAll([
+        pw.Text(
+          'Payment History',
+          style: pw.TextStyle(
+            fontSize: 17,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 10),
+        pw.TableHelper.fromTextArray(
+          headers: [
+            'Type',
+            'Person / Store',
+            'Date',
+            'Account',
+            'Amount',
+          ],
+          data: paymentRows,
+          headerStyle: pw.TextStyle(
+            fontWeight: pw.FontWeight.bold,
+          ),
+          cellStyle: const pw.TextStyle(fontSize: 8),
+          headerDecoration: pw.BoxDecoration(
+            color: PdfColors.grey300,
+          ),
+        ),
+      ]);
+    }
+
     document.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
         build: (context) => [
+          // PDF HEADER.
           pw.Text(
             'MyMoney',
             style: pw.TextStyle(
@@ -832,249 +1104,23 @@ class _ReportsPageState extends State<ReportsPage> {
             'Financial Report',
             style: const pw.TextStyle(fontSize: 17),
           ),
-          pw.SizedBox(height: 8),
+          pw.SizedBox(height: 6),
+
+          if (accountNames.isNotEmpty)
+            pw.Text(
+              '${accountNames.length == 1 ? 'Account' : 'Accounts'}: '
+              '${accountNames.join(', ')}',
+              style: const pw.TextStyle(fontSize: 11),
+            ),
+
+          pw.SizedBox(height: 6),
           pw.Text(
             'Report Period: ${_dateText(startDate)} - '
             '${_dateText(endDate)}',
           ),
           pw.Divider(height: 28),
 
-          // 1. ACCOUNT BALANCE SUMMARY.
-          pw.Text(
-            'Account Balance Summary',
-            style: pw.TextStyle(
-              fontSize: 17,
-              fontWeight: pw.FontWeight.bold,
-            ),
-          ),
-          pw.SizedBox(height: 10),
-
-          if (accountRows.isEmpty)
-            pw.Text('No accounts available.')
-          else
-            pw.TableHelper.fromTextArray(
-              headers: ['Account', 'Balance'],
-              data: accountRows,
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-              ),
-              headerDecoration: pw.BoxDecoration(
-                color: PdfColors.grey300,
-              ),
-            ),
-
-          // 2. INCOME, EXPENSES AND BALANCE ADJUSTMENTS.
-          pw.SizedBox(height: 24),
-          pw.Text(
-            'Income & Expenses',
-            style: pw.TextStyle(
-              fontSize: 17,
-              fontWeight: pw.FontWeight.bold,
-            ),
-          ),
-          pw.SizedBox(height: 10),
-
-          pw.TableHelper.fromTextArray(
-            headers: ['Description', 'Amount'],
-            data: [
-              ['Total Income', _pdfMoney(totalIncome)],
-              ['Total Expenses', _pdfMoney(totalExpense)],
-              ['Net Income', _pdfMoney(netIncome)],
-              [
-                'Balance Adjustments',
-                _pdfMoney(totalAdjustments),
-              ],
-            ],
-            headerStyle: pw.TextStyle(
-              fontWeight: pw.FontWeight.bold,
-            ),
-            cellAlignment: pw.Alignment.centerLeft,
-            headerDecoration: pw.BoxDecoration(
-              color: PdfColors.grey300,
-            ),
-          ),
-
-          // 3. EXPENSE BY CATEGORY.
-          pw.SizedBox(height: 24),
-          pw.Text(
-            'Expense by Category',
-            style: pw.TextStyle(
-              fontSize: 17,
-              fontWeight: pw.FontWeight.bold,
-            ),
-          ),
-          pw.SizedBox(height: 10),
-
-          if (sortedCategories.isEmpty)
-            pw.Text('No expenses in this period.')
-          else
-            pw.TableHelper.fromTextArray(
-              headers: ['Category', 'Amount', 'Percentage'],
-              data: sortedCategories.map((entry) {
-                final name = categoryNames[entry.key] ??
-                    'Unknown Category';
-
-                final percentage = totalExpense == 0
-                    ? 0.0
-                    : entry.value / totalExpense * 100;
-
-                return [
-                  name,
-                  _pdfMoney(entry.value as int),
-                  '${percentage.toStringAsFixed(1)}%',
-                ];
-              }).toList(),
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-              ),
-              headerDecoration: pw.BoxDecoration(
-                color: PdfColors.grey300,
-              ),
-            ),
-
-          // 4. MONTHLY INCOME & EXPENSES.
-          pw.SizedBox(height: 24),
-          pw.Text(
-            'Monthly Income & Expenses',
-            style: pw.TextStyle(
-              fontSize: 17,
-              fontWeight: pw.FontWeight.bold,
-            ),
-          ),
-          pw.SizedBox(height: 10),
-
-          if (visibleMonths.isEmpty)
-            pw.Text('No monthly data available.')
-          else
-            pw.TableHelper.fromTextArray(
-              headers: [
-                'Month',
-                'Income',
-                'Expenses',
-              ],
-              data: visibleMonths.map((month) {
-                final values = monthlyTotals[month]!;
-
-                return [
-                  _monthText(month),
-                  _pdfMoney(values['income'] ?? 0),
-                  _pdfMoney(values['expense'] ?? 0),
-                ];
-              }).toList(),
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-              ),
-              headerDecoration: pw.BoxDecoration(
-                color: PdfColors.grey300,
-              ),
-            ),
-
-          // 5. STORE-WISE TOTAL DUE PAYMENTS.
-          pw.SizedBox(height: 24),
-          pw.Text(
-            'Store-wise Total Due Payments',
-            style: pw.TextStyle(
-              fontSize: 17,
-              fontWeight: pw.FontWeight.bold,
-            ),
-          ),
-          pw.SizedBox(height: 10),
-
-          if (storeTotals.isEmpty)
-            pw.Text('No store due payments in this period.')
-          else
-            pw.TableHelper.fromTextArray(
-              headers: ['Store', 'Total Paid'],
-              data: summaryRows(storeTotals),
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-              ),
-              headerDecoration: pw.BoxDecoration(
-                color: PdfColors.grey300,
-              ),
-            ),
-
-          // 6. TOTAL BORROW - PERSON WISE.
-          pw.SizedBox(height: 24),
-          pw.Text(
-            'Total Borrow',
-            style: pw.TextStyle(
-              fontSize: 17,
-              fontWeight: pw.FontWeight.bold,
-            ),
-          ),
-          pw.SizedBox(height: 10),
-
-          if (borrowTotals.isEmpty)
-            pw.Text('No completed borrow records in this period.')
-          else
-            pw.TableHelper.fromTextArray(
-              headers: ['Person', 'Total Paid'],
-              data: summaryRows(borrowTotals),
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-              ),
-              headerDecoration: pw.BoxDecoration(
-                color: PdfColors.grey300,
-              ),
-            ),
-
-          // 7. TOTAL LEND - PERSON WISE.
-          pw.SizedBox(height: 24),
-          pw.Text(
-            'Total Lend',
-            style: pw.TextStyle(
-              fontSize: 17,
-              fontWeight: pw.FontWeight.bold,
-            ),
-          ),
-          pw.SizedBox(height: 10),
-
-          if (lendTotals.isEmpty)
-            pw.Text('No completed lend records in this period.')
-          else
-            pw.TableHelper.fromTextArray(
-              headers: ['Person', 'Total Received'],
-              data: summaryRows(lendTotals),
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-              ),
-              headerDecoration: pw.BoxDecoration(
-                color: PdfColors.grey300,
-              ),
-            ),
-
-          // 8. PAYMENT HISTORY - LAST.
-          pw.SizedBox(height: 24),
-          pw.Text(
-            'Payment History',
-            style: pw.TextStyle(
-              fontSize: 17,
-              fontWeight: pw.FontWeight.bold,
-            ),
-          ),
-          pw.SizedBox(height: 10),
-
-          if (paymentRows.isEmpty)
-            pw.Text('No completed payments in this period.')
-          else
-            pw.TableHelper.fromTextArray(
-              headers: [
-                'Type',
-                'Person / Store',
-                'Date',
-                'Account',
-                'Amount',
-              ],
-              data: paymentRows,
-              headerStyle: pw.TextStyle(
-                fontWeight: pw.FontWeight.bold,
-              ),
-              cellStyle: const pw.TextStyle(fontSize: 8),
-              headerDecoration: pw.BoxDecoration(
-                color: PdfColors.grey300,
-              ),
-            ),
+          ...sections,
 
           // FOOTER.
           pw.SizedBox(height: 30),
