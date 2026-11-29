@@ -36,7 +36,7 @@ class AppDatabase extends _$AppDatabase {
       : super(_openConnection(databasePath));
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   // DATABASE MIGRATION
   @override
@@ -79,6 +79,13 @@ class AppDatabase extends _$AppDatabase {
 
           if (from < 7) {
             await m.createTable(accountAdjustments);
+          }
+
+          if (from < 8) {
+            await m.addColumn(
+              borrowLends,
+              borrowLends.affectsAccountBalance,
+            );
           }
         },
       );
@@ -150,12 +157,15 @@ class AppDatabase extends _$AppDatabase {
       }
     }
 
-    // Include original borrowing and lending amounts.
+    // Include only borrowing and lending records
+    // that actually changed the account balance.
     final accountBorrowLends = await (select(borrowLends)
           ..where((item) => item.accountId.equals(accountId)))
         .get();
 
     for (final item in accountBorrowLends) {
+      if (!item.affectsAccountBalance) continue;
+
       if (item.type == 'borrow') {
         currentBalance += item.amountPaisa;
       } else if (item.type == 'lend') {
@@ -163,7 +173,7 @@ class AppDatabase extends _$AppDatabase {
       }
     }
 
-    // Include repayments made or received through this account.
+    // Every repayment affects the account balance.
     final accountBorrowLendPayments =
         await (select(borrowLendPayments)
               ..where((payment) => payment.accountId.equals(accountId)))
@@ -259,9 +269,6 @@ class AppDatabase extends _$AppDatabase {
   }
 
   // RESET ALL FINANCIAL DATA FOR THE CURRENT USER.
-  //
-  // Deletes records in child-first order so related records
-  // are removed before their parent records.
   Future<void> resetAllFinancialData() async {
     await transaction(() async {
       await delete(duePayments).go();
@@ -293,7 +300,6 @@ class AppDatabase extends _$AppDatabase {
 
   // ACCOUNT ADJUSTMENTS
 
-  // Watch adjustment history for one account.
   Stream<List<AccountAdjustment>> watchAccountAdjustments(
     int accountId,
   ) {
@@ -306,7 +312,6 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
-  // Watch all account adjustments.
   Stream<List<AccountAdjustment>> watchAllAccountAdjustments() {
     return (select(accountAdjustments)
           ..orderBy([
@@ -316,10 +321,6 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
-  // Save a balance adjustment.
-  //
-  // Positive amount increases the account balance.
-  // Negative amount decreases the account balance.
   Future<int> addAccountAdjustment({
     required int accountId,
     required int amountPaisa,
@@ -341,8 +342,6 @@ class AppDatabase extends _$AppDatabase {
         throw StateError('Account not found.');
       }
 
-      // A negative adjustment is an outgoing balance change.
-      // Cash and bKash cannot become negative.
       if (amountPaisa < 0) {
         await _checkAccountBalance(
           accountId: accountId,
@@ -380,7 +379,6 @@ class AppDatabase extends _$AppDatabase {
         return false;
       }
 
-      // Accounts used in transfers cannot be deleted.
       final linkedTransfers = await (select(transfers)
             ..where(
               (transfer) =>
@@ -393,7 +391,6 @@ class AppDatabase extends _$AppDatabase {
         return false;
       }
 
-      // Accounts used in borrowing or lending cannot be deleted.
       final linkedBorrowLends = await (select(borrowLends)
             ..where((item) => item.accountId.equals(accountId)))
           .get();
@@ -402,7 +399,6 @@ class AppDatabase extends _$AppDatabase {
         return false;
       }
 
-      // Accounts used for repayments cannot be deleted.
       final linkedBorrowLendPayments =
           await (select(borrowLendPayments)
                 ..where(
@@ -414,7 +410,6 @@ class AppDatabase extends _$AppDatabase {
         return false;
       }
 
-      // Accounts with adjustment history cannot be deleted.
       final linkedAdjustments = await (select(accountAdjustments)
             ..where((item) => item.accountId.equals(accountId)))
           .get();
@@ -464,7 +459,6 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  // SOFT DELETE CATEGORY — PRESERVE FINANCIAL HISTORY
   Future<void> deleteCategory(int categoryId) async {
     await (update(categories)
           ..where((c) => c.id.equals(categoryId)))
@@ -502,7 +496,6 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  // DELETE STORE — PRESERVE PURCHASE AND DUE HISTORY
   Future<String?> deleteStore(int storeId) async {
     return transaction(() async {
       final store = await (select(stores)
@@ -640,7 +633,6 @@ class AppDatabase extends _$AppDatabase {
   }
 
   // TRANSFERS
-
   Stream<List<Transfer>> watchTransfers() {
     return (select(transfers)
           ..orderBy([
@@ -729,12 +721,21 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
+  // ADD BORROW OR LEND
+  //
+  // affectsAccountBalance = true:
+  // Money moves today and changes the account balance.
+  //
+  // affectsAccountBalance = false:
+  // Existing old debt. Records the outstanding amount
+  // without changing the account balance.
   Future<int> addBorrowLend({
     required String type,
     required String personName,
     required int accountId,
     required int amountPaisa,
     required DateTime date,
+    bool affectsAccountBalance = true,
     String? note,
   }) async {
     if (type != 'borrow' && type != 'lend') {
@@ -754,7 +755,8 @@ class AppDatabase extends _$AppDatabase {
         throw StateError('Account not found.');
       }
 
-      if (type == 'lend') {
+      // Only new lending transactions check available balance.
+      if (type == 'lend' && affectsAccountBalance) {
         await _checkAccountBalance(
           accountId: accountId,
           outgoingAmountPaisa: amountPaisa,
@@ -768,12 +770,17 @@ class AppDatabase extends _$AppDatabase {
           accountId: accountId,
           amountPaisa: amountPaisa,
           date: date,
+          affectsAccountBalance: Value(affectsAccountBalance),
           note: Value(note),
         ),
       );
     });
   }
 
+  // CALCULATE OUTSTANDING BORROW OR LEND
+  //
+  // Every repayment reduces the outstanding amount,
+  // whether the original record was New or Existing.
   Future<int> getOutstandingBorrowLend(
     int borrowLendId,
   ) async {
@@ -800,6 +807,9 @@ class AppDatabase extends _$AppDatabase {
     return record.amountPaisa - totalPaid;
   }
 
+  // ADD REPAYMENT
+  //
+  // Every repayment changes the selected account balance.
   Future<void> addBorrowLendPayment({
     required int borrowLendId,
     required int accountId,
@@ -837,6 +847,7 @@ class AppDatabase extends _$AppDatabase {
         throw StateError('Account not found.');
       }
 
+      // Repaying borrowed money is an outgoing payment.
       if (record.type == 'borrow') {
         await _checkAccountBalance(
           accountId: accountId,
@@ -895,20 +906,29 @@ class AppDatabase extends _$AppDatabase {
             (adjustments[accountId] ?? 0) + amount;
       }
 
-      if (record.type == 'borrow') {
-        addAdjustment(
-          record.accountId,
-          record.amountPaisa,
-        );
-      } else if (record.type == 'lend') {
-        addAdjustment(
-          record.accountId,
-          -record.amountPaisa,
-        );
-      } else {
+      // Reverse the original amount only if it changed
+      // the account balance when the record was created.
+      if (record.affectsAccountBalance) {
+        if (record.type == 'borrow') {
+          addAdjustment(
+            record.accountId,
+            record.amountPaisa,
+          );
+        } else if (record.type == 'lend') {
+          addAdjustment(
+            record.accountId,
+            -record.amountPaisa,
+          );
+        } else {
+          throw StateError('Invalid borrow/lend record type.');
+        }
+      } else if (record.type != 'borrow' &&
+          record.type != 'lend') {
         throw StateError('Invalid borrow/lend record type.');
       }
 
+      // All repayments affect account balances.
+      // Reverse their effects before deleting them.
       for (final payment in payments) {
         if (record.type == 'borrow') {
           addAdjustment(
