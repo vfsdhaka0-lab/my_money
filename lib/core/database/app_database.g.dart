@@ -3114,6 +3114,21 @@ class $BorrowLendsTable extends BorrowLends
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _affectsAccountBalanceMeta =
+      const VerificationMeta('affectsAccountBalance');
+  @override
+  late final GeneratedColumn<bool> affectsAccountBalance =
+      GeneratedColumn<bool>(
+        'affects_account_balance',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("affects_account_balance" IN (0, 1))',
+        ),
+        defaultValue: const Constant(true),
+      );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -3135,6 +3150,7 @@ class $BorrowLendsTable extends BorrowLends
     amountPaisa,
     date,
     note,
+    affectsAccountBalance,
     createdAt,
   ];
   @override
@@ -3201,6 +3217,15 @@ class $BorrowLendsTable extends BorrowLends
         note.isAcceptableOrUnknown(data['note']!, _noteMeta),
       );
     }
+    if (data.containsKey('affects_account_balance')) {
+      context.handle(
+        _affectsAccountBalanceMeta,
+        affectsAccountBalance.isAcceptableOrUnknown(
+          data['affects_account_balance']!,
+          _affectsAccountBalanceMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -3244,6 +3269,10 @@ class $BorrowLendsTable extends BorrowLends
         DriftSqlType.string,
         data['${effectivePrefix}note'],
       ),
+      affectsAccountBalance: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}affects_account_balance'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -3265,6 +3294,7 @@ class BorrowLend extends DataClass implements Insertable<BorrowLend> {
   final int amountPaisa;
   final DateTime date;
   final String? note;
+  final bool affectsAccountBalance;
   final DateTime createdAt;
   const BorrowLend({
     required this.id,
@@ -3274,6 +3304,7 @@ class BorrowLend extends DataClass implements Insertable<BorrowLend> {
     required this.amountPaisa,
     required this.date,
     this.note,
+    required this.affectsAccountBalance,
     required this.createdAt,
   });
   @override
@@ -3288,6 +3319,7 @@ class BorrowLend extends DataClass implements Insertable<BorrowLend> {
     if (!nullToAbsent || note != null) {
       map['note'] = Variable<String>(note);
     }
+    map['affects_account_balance'] = Variable<bool>(affectsAccountBalance);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -3301,6 +3333,7 @@ class BorrowLend extends DataClass implements Insertable<BorrowLend> {
       amountPaisa: Value(amountPaisa),
       date: Value(date),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      affectsAccountBalance: Value(affectsAccountBalance),
       createdAt: Value(createdAt),
     );
   }
@@ -3318,6 +3351,9 @@ class BorrowLend extends DataClass implements Insertable<BorrowLend> {
       amountPaisa: serializer.fromJson<int>(json['amountPaisa']),
       date: serializer.fromJson<DateTime>(json['date']),
       note: serializer.fromJson<String?>(json['note']),
+      affectsAccountBalance: serializer.fromJson<bool>(
+        json['affectsAccountBalance'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -3332,6 +3368,7 @@ class BorrowLend extends DataClass implements Insertable<BorrowLend> {
       'amountPaisa': serializer.toJson<int>(amountPaisa),
       'date': serializer.toJson<DateTime>(date),
       'note': serializer.toJson<String?>(note),
+      'affectsAccountBalance': serializer.toJson<bool>(affectsAccountBalance),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -3344,6 +3381,7 @@ class BorrowLend extends DataClass implements Insertable<BorrowLend> {
     int? amountPaisa,
     DateTime? date,
     Value<String?> note = const Value.absent(),
+    bool? affectsAccountBalance,
     DateTime? createdAt,
   }) => BorrowLend(
     id: id ?? this.id,
@@ -3353,6 +3391,7 @@ class BorrowLend extends DataClass implements Insertable<BorrowLend> {
     amountPaisa: amountPaisa ?? this.amountPaisa,
     date: date ?? this.date,
     note: note.present ? note.value : this.note,
+    affectsAccountBalance: affectsAccountBalance ?? this.affectsAccountBalance,
     createdAt: createdAt ?? this.createdAt,
   );
   BorrowLend copyWithCompanion(BorrowLendsCompanion data) {
@@ -3368,6 +3407,9 @@ class BorrowLend extends DataClass implements Insertable<BorrowLend> {
           : this.amountPaisa,
       date: data.date.present ? data.date.value : this.date,
       note: data.note.present ? data.note.value : this.note,
+      affectsAccountBalance: data.affectsAccountBalance.present
+          ? data.affectsAccountBalance.value
+          : this.affectsAccountBalance,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -3382,6 +3424,7 @@ class BorrowLend extends DataClass implements Insertable<BorrowLend> {
           ..write('amountPaisa: $amountPaisa, ')
           ..write('date: $date, ')
           ..write('note: $note, ')
+          ..write('affectsAccountBalance: $affectsAccountBalance, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -3396,6 +3439,7 @@ class BorrowLend extends DataClass implements Insertable<BorrowLend> {
     amountPaisa,
     date,
     note,
+    affectsAccountBalance,
     createdAt,
   );
   @override
@@ -3409,6 +3453,7 @@ class BorrowLend extends DataClass implements Insertable<BorrowLend> {
           other.amountPaisa == this.amountPaisa &&
           other.date == this.date &&
           other.note == this.note &&
+          other.affectsAccountBalance == this.affectsAccountBalance &&
           other.createdAt == this.createdAt);
 }
 
@@ -3420,6 +3465,7 @@ class BorrowLendsCompanion extends UpdateCompanion<BorrowLend> {
   final Value<int> amountPaisa;
   final Value<DateTime> date;
   final Value<String?> note;
+  final Value<bool> affectsAccountBalance;
   final Value<DateTime> createdAt;
   const BorrowLendsCompanion({
     this.id = const Value.absent(),
@@ -3429,6 +3475,7 @@ class BorrowLendsCompanion extends UpdateCompanion<BorrowLend> {
     this.amountPaisa = const Value.absent(),
     this.date = const Value.absent(),
     this.note = const Value.absent(),
+    this.affectsAccountBalance = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   BorrowLendsCompanion.insert({
@@ -3439,6 +3486,7 @@ class BorrowLendsCompanion extends UpdateCompanion<BorrowLend> {
     required int amountPaisa,
     required DateTime date,
     this.note = const Value.absent(),
+    this.affectsAccountBalance = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : type = Value(type),
        personName = Value(personName),
@@ -3453,6 +3501,7 @@ class BorrowLendsCompanion extends UpdateCompanion<BorrowLend> {
     Expression<int>? amountPaisa,
     Expression<DateTime>? date,
     Expression<String>? note,
+    Expression<bool>? affectsAccountBalance,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -3463,6 +3512,8 @@ class BorrowLendsCompanion extends UpdateCompanion<BorrowLend> {
       if (amountPaisa != null) 'amount_paisa': amountPaisa,
       if (date != null) 'date': date,
       if (note != null) 'note': note,
+      if (affectsAccountBalance != null)
+        'affects_account_balance': affectsAccountBalance,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -3475,6 +3526,7 @@ class BorrowLendsCompanion extends UpdateCompanion<BorrowLend> {
     Value<int>? amountPaisa,
     Value<DateTime>? date,
     Value<String?>? note,
+    Value<bool>? affectsAccountBalance,
     Value<DateTime>? createdAt,
   }) {
     return BorrowLendsCompanion(
@@ -3485,6 +3537,8 @@ class BorrowLendsCompanion extends UpdateCompanion<BorrowLend> {
       amountPaisa: amountPaisa ?? this.amountPaisa,
       date: date ?? this.date,
       note: note ?? this.note,
+      affectsAccountBalance:
+          affectsAccountBalance ?? this.affectsAccountBalance,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -3513,6 +3567,11 @@ class BorrowLendsCompanion extends UpdateCompanion<BorrowLend> {
     if (note.present) {
       map['note'] = Variable<String>(note.value);
     }
+    if (affectsAccountBalance.present) {
+      map['affects_account_balance'] = Variable<bool>(
+        affectsAccountBalance.value,
+      );
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -3529,6 +3588,7 @@ class BorrowLendsCompanion extends UpdateCompanion<BorrowLend> {
           ..write('amountPaisa: $amountPaisa, ')
           ..write('date: $date, ')
           ..write('note: $note, ')
+          ..write('affectsAccountBalance: $affectsAccountBalance, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -6058,6 +6118,7 @@ typedef $$BorrowLendsTableCreateCompanionBuilder =
       required int amountPaisa,
       required DateTime date,
       Value<String?> note,
+      Value<bool> affectsAccountBalance,
       Value<DateTime> createdAt,
     });
 typedef $$BorrowLendsTableUpdateCompanionBuilder =
@@ -6069,6 +6130,7 @@ typedef $$BorrowLendsTableUpdateCompanionBuilder =
       Value<int> amountPaisa,
       Value<DateTime> date,
       Value<String?> note,
+      Value<bool> affectsAccountBalance,
       Value<DateTime> createdAt,
     });
 
@@ -6113,6 +6175,11 @@ class $$BorrowLendsTableFilterComposer
 
   ColumnFilters<String> get note => $composableBuilder(
     column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get affectsAccountBalance => $composableBuilder(
+    column: $table.affectsAccountBalance,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6166,6 +6233,11 @@ class $$BorrowLendsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get affectsAccountBalance => $composableBuilder(
+    column: $table.affectsAccountBalance,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -6205,6 +6277,11 @@ class $$BorrowLendsTableAnnotationComposer
 
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<bool> get affectsAccountBalance => $composableBuilder(
+    column: $table.affectsAccountBalance,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -6248,6 +6325,7 @@ class $$BorrowLendsTableTableManager
                 Value<int> amountPaisa = const Value.absent(),
                 Value<DateTime> date = const Value.absent(),
                 Value<String?> note = const Value.absent(),
+                Value<bool> affectsAccountBalance = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => BorrowLendsCompanion(
                 id: id,
@@ -6257,6 +6335,7 @@ class $$BorrowLendsTableTableManager
                 amountPaisa: amountPaisa,
                 date: date,
                 note: note,
+                affectsAccountBalance: affectsAccountBalance,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -6268,6 +6347,7 @@ class $$BorrowLendsTableTableManager
                 required int amountPaisa,
                 required DateTime date,
                 Value<String?> note = const Value.absent(),
+                Value<bool> affectsAccountBalance = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => BorrowLendsCompanion.insert(
                 id: id,
@@ -6277,6 +6357,7 @@ class $$BorrowLendsTableTableManager
                 amountPaisa: amountPaisa,
                 date: date,
                 note: note,
+                affectsAccountBalance: affectsAccountBalance,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
