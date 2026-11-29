@@ -751,6 +751,7 @@ class _ReportsPageState extends State<ReportsPage> {
 
     final netIncome = totalIncome - totalExpense;
 
+    // Individual account balances.
     final accountRows = accounts.map((account) {
       final balance = _accountBalance(
         account: account,
@@ -767,6 +768,28 @@ class _ReportsPageState extends State<ReportsPage> {
         _pdfMoney(balance),
       ];
     }).toList();
+
+    // Total balance of all accounts.
+    final totalAccountBalance = accounts.fold<int>(
+      0,
+      (total, account) {
+        return total +
+            _accountBalance(
+              account: account,
+              transactions: transactions,
+              duePayments: duePayments,
+              transfers: transfers,
+              borrowLends: borrowLends,
+              borrowLendPayments: borrowLendPayments,
+              accountAdjustments: accountAdjustments,
+            );
+      },
+    );
+
+    // Account names for the PDF header.
+    final accountNames = accounts
+        .map((account) => account.name.toString())
+        .toList();
 
     final paymentRecords = _paymentHistoryRecords(
       accounts: accounts,
@@ -814,12 +837,7 @@ class _ReportsPageState extends State<ReportsPage> {
           .toList();
     }
 
-    // Prepare account names for the PDF header.
-    final accountNames = accounts
-        .map((account) => account.name.toString())
-        .toList();
-
-    // Build only sections that contain data.
+    // Only sections containing data are added to this list.
     final sections = <pw.Widget>[];
 
     // 1. ACCOUNT BALANCE SUMMARY.
@@ -835,10 +853,17 @@ class _ReportsPageState extends State<ReportsPage> {
         pw.SizedBox(height: 10),
         pw.TableHelper.fromTextArray(
           headers: ['Account', 'Balance'],
-          data: accountRows,
+          data: [
+            ...accountRows,
+            [
+              'Total Account Balance',
+              _pdfMoney(totalAccountBalance),
+            ],
+          ],
           headerStyle: pw.TextStyle(
             fontWeight: pw.FontWeight.bold,
           ),
+          cellStyle: const pw.TextStyle(fontSize: 10),
           headerDecoration: pw.BoxDecoration(
             color: PdfColors.grey300,
           ),
@@ -851,36 +876,6 @@ class _ReportsPageState extends State<ReportsPage> {
     if (totalIncome != 0 ||
         totalExpense != 0 ||
         totalAdjustments != 0) {
-      final incomeExpenseRows = <List<String>>[];
-
-      if (totalIncome != 0) {
-        incomeExpenseRows.add([
-          'Total Income',
-          _pdfMoney(totalIncome),
-        ]);
-      }
-
-      if (totalExpense != 0) {
-        incomeExpenseRows.add([
-          'Total Expenses',
-          _pdfMoney(totalExpense),
-        ]);
-      }
-
-      if (totalIncome != 0 || totalExpense != 0) {
-        incomeExpenseRows.add([
-          'Net Income',
-          _pdfMoney(netIncome),
-        ]);
-      }
-
-      if (totalAdjustments != 0) {
-        incomeExpenseRows.add([
-          'Balance Adjustments',
-          _pdfMoney(totalAdjustments),
-        ]);
-      }
-
       sections.addAll([
         pw.Text(
           'Income & Expenses',
@@ -892,7 +887,16 @@ class _ReportsPageState extends State<ReportsPage> {
         pw.SizedBox(height: 10),
         pw.TableHelper.fromTextArray(
           headers: ['Description', 'Amount'],
-          data: incomeExpenseRows,
+          data: [
+            if (totalIncome != 0)
+              ['Total Income', _pdfMoney(totalIncome)],
+            if (totalExpense != 0)
+              ['Total Expenses', _pdfMoney(totalExpense)],
+            if (totalIncome != 0 || totalExpense != 0)
+              ['Net Income', _pdfMoney(netIncome)],
+            if (totalAdjustments != 0)
+              ['Balance Adjustments', _pdfMoney(totalAdjustments)],
+          ],
           headerStyle: pw.TextStyle(
             fontWeight: pw.FontWeight.bold,
           ),
