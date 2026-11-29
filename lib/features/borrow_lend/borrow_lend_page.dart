@@ -118,6 +118,7 @@ class BorrowLendPage extends StatelessWidget {
     required int outstanding,
   }) {
     final isBorrow = record.type.toLowerCase() == 'borrow';
+    final isExistingDebt = !record.affectsAccountBalance;
     final color = isBorrow ? Colors.red : Colors.green;
 
     return Card(
@@ -172,7 +173,35 @@ class BorrowLendPage extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 4),
+
+                    // OLD DEBT / NEW RECORD LABEL
+
+                    const SizedBox(height: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isExistingDebt
+                            ? Colors.orange.withOpacity(0.12)
+                            : Colors.blue.withOpacity(0.10),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        isExistingDebt
+                            ? 'Existing Debt'
+                            : 'New Record',
+                        style: TextStyle(
+                          color: isExistingDebt
+                              ? Colors.orange.shade800
+                              : Colors.blue,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
                     Text(
                       'Date: ${_formatDate(record.date)}',
                       style: const TextStyle(
