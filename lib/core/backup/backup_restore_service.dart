@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:drift/drift.dart' show Variable, UpdateKind;
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -18,13 +19,63 @@ class BackupRestoreService {
   static final BackupRestoreService instance =
       BackupRestoreService._();
 
+  // =====================================
+  // INTENTIONAL RESET MARKER
+  // =====================================
+
+  Future<File> _getResetMarkerFile() async {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+
+    if (userId == null) {
+      throw StateError('No signed-in Firebase account.');
+    }
+
+    final directory = await getApplicationDocumentsDirectory();
+
+    return File(
+      p.join(
+        directory.path,
+        'automatic_restore_disabled_$userId.txt',
+      ),
+    );
+  }
+
+  /// Records that the current user intentionally reset
+  /// MyMoney on this device.
+  Future<void> markIntentionalReset() async {
+    final file = await _getResetMarkerFile();
+
+    await file.writeAsString('reset');
+  }
+
+  /// Checks whether automatic restore was disabled
+  /// by an intentional reset on this device.
+  Future<bool> wasIntentionallyReset() async {
+    final file = await _getResetMarkerFile();
+
+    return file.exists();
+  }
+
+  // =====================================
+  // AUTOMATIC RESTORE
+  // =====================================
+
   /// Automatically restores from Google Drive only
   /// when the local database contains no financial data.
   ///
+  /// Does not restore automatically after an intentional
+  /// reset on this device.
+  ///
   /// Returns true if a backup was restored.
-  /// Returns false if local data already exists or
-  /// no cloud backup is available.
+  /// Returns false if local data exists, a reset marker
+  /// exists, or no cloud backup is available.
   Future<bool> restoreFromGoogleDriveIfLocalDatabaseEmpty() async {
+    // Do not automatically restore after the user
+    // intentionally reset this account on this device.
+    if (await wasIntentionallyReset()) {
+      return false;
+    }
+
     final hasExistingData =
         await database.hasExistingFinancialData();
 
@@ -49,8 +100,12 @@ class BackupRestoreService {
     return true;
   }
 
-  /// Manual restore. This intentionally retains the
-  /// existing behavior of replacing local database data.
+  // =====================================
+  // MANUAL RESTORE
+  // =====================================
+
+  /// Manual restore intentionally retains the existing
+  /// behavior of replacing local database data.
   Future<void> restoreFromGoogleDrive() async {
     final backupFile =
         await GoogleDriveService.instance.downloadBackup();
@@ -61,6 +116,10 @@ class BackupRestoreService {
 
     await _restoreFromBackupFile(backupFile);
   }
+
+  // =====================================
+  // RESTORE BACKUP FILE
+  // =====================================
 
   Future<void> _restoreFromBackupFile(
     File backupFile,
@@ -77,7 +136,10 @@ class BackupRestoreService {
         await getTemporaryDirectory();
 
     final restoreDirectory = Directory(
-      p.join(temporaryDirectory.path, 'mymoney_restore'),
+      p.join(
+        temporaryDirectory.path,
+        'mymoney_restore',
+      ),
     );
 
     if (await restoreDirectory.exists()) {
@@ -93,7 +155,10 @@ class BackupRestoreService {
       );
 
       final snapshotFile = File(
-        p.join(restoreDirectory.path, 'my_money.sqlite'),
+        p.join(
+          restoreDirectory.path,
+          'my_money.sqlite',
+        ),
       );
 
       if (!await snapshotFile.exists()) {
@@ -104,7 +169,10 @@ class BackupRestoreService {
           await getApplicationDocumentsDirectory();
 
       final sourceImages = Directory(
-        p.join(restoreDirectory.path, 'store_images'),
+        p.join(
+          restoreDirectory.path,
+          'store_images',
+        ),
       );
 
       final destinationImages = Directory(
@@ -133,10 +201,14 @@ class BackupRestoreService {
           );
 
           final destination = File(
-            p.join(destinationImages.path, relativePath),
+            p.join(
+              destinationImages.path,
+              relativePath,
+            ),
           );
 
           await destination.parent.create(recursive: true);
+
           await entity.copy(destination.path);
         }
       }
@@ -344,7 +416,9 @@ class BackupRestoreService {
               ''',
               variables: [
                 Variable.withString(newImagePath),
-                Variable.withInt(store.read<int>('id')),
+                Variable.withInt(
+                  store.read<int>('id'),
+                ),
               ],
               updates: {database.stores},
               updateKind: UpdateKind.update,
