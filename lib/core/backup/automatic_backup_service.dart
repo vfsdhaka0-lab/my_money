@@ -74,7 +74,8 @@ class AutomaticBackupService {
   }
 
   Future<void> start() async {
-    final userId = DatabaseManager.instance.currentUserId;
+    final userId =
+        DatabaseManager.instance.currentUserId;
 
     if (userId == null) {
       throw StateError(
@@ -162,9 +163,12 @@ class AutomaticBackupService {
 
     _backupTimer?.cancel();
 
-    _backupTimer = Timer(_backupDelay, () async {
-      await _runTrackedBackup();
-    });
+    _backupTimer = Timer(
+      _backupDelay,
+      () async {
+        await _runTrackedBackup();
+      },
+    );
   }
 
   Future<void> _runTrackedBackup() async {
@@ -214,16 +218,15 @@ class AutomaticBackupService {
 
       await _recordBackupSuccess();
     } catch (error) {
-      if (_activeUserId != userId || _isPaused) return;
+      if (_activeUserId != userId || _isPaused) {
+        return;
+      }
 
       try {
         final file = await _getFile('last_error.txt');
 
         await file.writeAsString(error.toString());
-      } catch (_) {
-        // Keep the app running if error information
-        // cannot be saved.
-      }
+      } catch (_) {}
     }
   }
 
@@ -231,7 +234,9 @@ class AutomaticBackupService {
     final lastBackup =
         await getLastSuccessfulBackupTime();
 
-    if (_activeUserId != userId || _isPaused) return;
+    if (_activeUserId != userId || _isPaused) {
+      return;
+    }
 
     final now = DateTime.now();
 
@@ -266,10 +271,8 @@ class AutomaticBackupService {
     }
   }
 
-  /// Pauses automatic backups and waits for any
-  /// currently running automatic upload to finish.
-  ///
-  /// Used before resetting the user's financial data.
+  /// Pauses automatic backups and waits for any currently
+  /// running automatic upload to finish.
   Future<void> pauseAndWait() async {
     _isPaused = true;
     _isReady = false;
@@ -285,6 +288,10 @@ class AutomaticBackupService {
   }
 
   /// Re-enables automatic backup after a successful reset.
+  ///
+  /// Does not upload an empty backup immediately.
+  /// The next financial database change will schedule
+  /// a new automatic backup.
   Future<void> resumeAfterReset() async {
     if (_activeUserId == null) {
       throw StateError(
@@ -299,8 +306,8 @@ class AutomaticBackupService {
     _isPaused = false;
     _isReady = true;
 
-    // Create a fresh backup after the reset.
-    _scheduleBackup();
+    // Intentionally do not call _scheduleBackup().
+    // The next financial database change will schedule it.
   }
 
   Future<void> stop() async {
