@@ -1,4 +1,3 @@
-
 // ignore_for_file: deprecated_member_use
 
 import 'dart:math' as math;
@@ -58,6 +57,18 @@ class _ReportsPageState extends State<ReportsPage> {
     final value = DateTime(date.year, date.month, date.day);
 
     return !value.isBefore(start) && !value.isAfter(end);
+  }
+
+  bool _isOnOrBeforeEndDate(DateTime date) {
+    final end = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+    );
+
+    final value = DateTime(date.year, date.month, date.day);
+
+    return !value.isAfter(end);
   }
 
   Future<void> _selectStartDate() async {
@@ -274,8 +285,14 @@ class _ReportsPageState extends State<ReportsPage> {
       }
     }
 
+    // Only new Borrow/Lend records affect account balance.
+    // Existing historical debt records do not affect account balance.
     for (final item in borrowLends) {
       if (item.accountId != account.id) {
+        continue;
+      }
+
+      if (!item.affectsAccountBalance) {
         continue;
       }
 
@@ -290,6 +307,7 @@ class _ReportsPageState extends State<ReportsPage> {
       for (final item in borrowLends) item.id: item,
     };
 
+    // Every actual repayment affects account balance.
     for (final payment in borrowLendPayments) {
       if (payment.accountId != account.id) {
         continue;
@@ -431,43 +449,132 @@ class _ReportsPageState extends State<ReportsPage> {
     return totals;
   }
 
-  Map<String, int> _personWiseCompletedTotals({
+  // Calculates outstanding debt as of the selected report end date.
+  // Payments before the report start date are included because they
+  // have already reduced the outstanding amount by the end date.
+  Map<String, int> _personWiseOutstandingTotals({
     required List borrowLends,
     required List borrowLendPayments,
     required String type,
   }) {
-    final totals = <String, int>{};
     final paymentsByRecord = <int, int>{};
 
     for (final payment in borrowLendPayments) {
+      if (!_isOnOrBeforeEndDate(payment.date)) {
+        continue;
+      }
+
       paymentsByRecord[payment.borrowLendId] =
           (paymentsByRecord[payment.borrowLendId] ?? 0) +
           (payment.amountPaisa as int);
     }
+
+    final totals = <String, int>{};
 
     for (final record in borrowLends) {
       if (record.type != type) {
         continue;
       }
 
-      if (!_isInSelectedRange(record.date)) {
+      if (!_isOnOrBeforeEndDate(record.date)) {
         continue;
       }
 
-      final originalAmount = record.amountPaisa as int;
+      final startingAmount = record.amountPaisa as int;
       final totalPaid = paymentsByRecord[record.id] ?? 0;
 
-      if (totalPaid < originalAmount) {
+      final remaining = math.max(0, startingAmount - totalPaid);
+
+      if (remaining <= 0) {
         continue;
       }
 
       final personName = record.personName.toString();
 
       totals[personName] =
-          (totals[personName] ?? 0) + originalAmount;
+          (totals[personName] ?? 0) + remaining;
     }
 
     return totals;
+  }
+
+  int _totalOutstanding({
+    required List borrowLends,
+    required List borrowLendPayments,
+    required String type,
+  }) {
+    final totals = _personWiseOutstandingTotals(
+      borrowLends: borrowLends,
+      borrowLendPayments: borrowLendPayments,
+      type: type,
+    );
+
+    return totals.values.fold<int>(
+      0,
+      (total, amount) => total + amount,
+    );
+  }
+
+  // Cash movements are shown separately from income and expenses.
+  // Existing historical records do not count as cash movements.
+  // Actual repayments always count as cash movements.
+  Map<String, int> _borrowLendCashMovements({
+    required List borrowLends,
+    required List borrowLendPayments,
+  }) {
+    var borrowedReceived = 0;
+    var lentGiven = 0;
+    var borrowRepaid = 0;
+    var lendReceived = 0;
+
+    for (final record in borrowLends) {
+      if (!_isInSelectedRange(record.date)) {
+        continue;
+      }
+
+      if (!record.affectsAccountBalance) {
+        continue;
+      }
+
+      final amount = record.amountPaisa as int;
+
+      if (record.type == 'borrow') {
+        borrowedReceived += amount;
+      } else if (record.type == 'lend') {
+        lentGiven += amount;
+      }
+    }
+
+    final borrowLendById = {
+      for (final item in borrowLends) item.id: item,
+    };
+
+    for (final payment in borrowLendPayments) {
+      if (!_isInSelectedRange(payment.date)) {
+        continue;
+      }
+
+      final record = borrowLendById[payment.borrowLendId];
+
+      if (record == null) {
+        continue;
+      }
+
+      final amount = payment.amountPaisa as int;
+
+      if (record.type == 'borrow') {
+        borrowRepaid += amount;
+      } else if (record.type == 'lend') {
+        lendReceived += amount;
+      }
+    }
+
+    return {
+      'borrowedReceived': borrowedReceived,
+      'lentGiven': lentGiven,
+      'borrowRepaid': borrowRepaid,
+      'lendReceived': lendReceived,
+    };
   }
 
   Widget _buildGroupedTotals({
@@ -810,13 +917,30 @@ class _ReportsPageState extends State<ReportsPage> {
       dues: dues,
     );
 
-    final borrowTotals = _personWiseCompletedTotals(
+    final borrowLendMovements = _borrowLendCashMovements(
+      borrowLends: borrowLends,
+      borrowLendPayments: borrowLendPayments,
+    );
+
+    final borrowOutstandingByPerson = _personWiseOutstandingTotals(
       borrowLends: borrowLends,
       borrowLendPayments: borrowLendPayments,
       type: 'borrow',
     );
 
-    final lendTotals = _personWiseCompletedTotals(
+    final lendOutstandingByPerson = _personWiseOutstandingTotals(
+      borrowLends: borrowLends,
+      borrowLendPayments: borrowLendPayments,
+      type: 'lend',
+    );
+
+    final totalOutstandingBorrow = _totalOutstanding(
+      borrowLends: borrowLends,
+      borrowLendPayments: borrowLendPayments,
+      type: 'borrow',
+    );
+
+    final totalOutstandingLend = _totalOutstanding(
       borrowLends: borrowLends,
       borrowLendPayments: borrowLendPayments,
       type: 'lend',
@@ -902,7 +1026,60 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 3. EXPENSE BY CATEGORY.
+    // 3. BORROW & LEND CASH MOVEMENTS.
+    final hasBorrowLendMovements =
+        borrowLendMovements.values.any((value) => value != 0);
+
+    if (hasBorrowLendMovements) {
+      sections.addAll([
+        pw.Text(
+          'Borrow & Lend Cash Movements',
+          style: pw.TextStyle(
+            fontSize: 17,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 10),
+        pw.TableHelper.fromTextArray(
+          headers: ['Description', 'Amount'],
+          data: [
+            [
+              'Borrowed Received',
+              _pdfMoney(
+                borrowLendMovements['borrowedReceived'] ?? 0,
+              ),
+            ],
+            [
+              'Lent Given',
+              _pdfMoney(
+                borrowLendMovements['lentGiven'] ?? 0,
+              ),
+            ],
+            [
+              'Borrow Repaid',
+              _pdfMoney(
+                borrowLendMovements['borrowRepaid'] ?? 0,
+              ),
+            ],
+            [
+              'Lend Received',
+              _pdfMoney(
+                borrowLendMovements['lendReceived'] ?? 0,
+              ),
+            ],
+          ],
+          headerStyle: pw.TextStyle(
+            fontWeight: pw.FontWeight.bold,
+          ),
+          headerDecoration: pw.BoxDecoration(
+            color: PdfColors.grey300,
+          ),
+        ),
+        pw.SizedBox(height: 24),
+      ]);
+    }
+
+    // 4. EXPENSE BY CATEGORY.
     if (sortedCategories.isNotEmpty) {
       sections.addAll([
         pw.Text(
@@ -940,7 +1117,7 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 4. MONTHLY INCOME AND EXPENSES.
+    // 5. MONTHLY INCOME AND EXPENSES.
     if (visibleMonths.isNotEmpty) {
       sections.addAll([
         pw.Text(
@@ -973,7 +1150,7 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 5. STORE-WISE TOTAL DUE PAYMENTS.
+    // 6. STORE-WISE TOTAL DUE PAYMENTS.
     if (storeTotals.isNotEmpty) {
       sections.addAll([
         pw.Text(
@@ -998,11 +1175,12 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 6. TOTAL BORROW.
-    if (borrowTotals.isNotEmpty) {
+    // 7. OUTSTANDING BORROW.
+    if (totalOutstandingBorrow > 0 ||
+        borrowOutstandingByPerson.isNotEmpty) {
       sections.addAll([
         pw.Text(
-          'Total Borrow',
+          'Outstanding Borrow',
           style: pw.TextStyle(
             fontSize: 17,
             fontWeight: pw.FontWeight.bold,
@@ -1010,8 +1188,14 @@ class _ReportsPageState extends State<ReportsPage> {
         ),
         pw.SizedBox(height: 10),
         pw.TableHelper.fromTextArray(
-          headers: ['Person', 'Total Paid'],
-          data: summaryRows(borrowTotals),
+          headers: ['Person', 'Remaining Amount'],
+          data: [
+            [
+              'Total Outstanding Borrow',
+              _pdfMoney(totalOutstandingBorrow),
+            ],
+            ...summaryRows(borrowOutstandingByPerson),
+          ],
           headerStyle: pw.TextStyle(
             fontWeight: pw.FontWeight.bold,
           ),
@@ -1023,11 +1207,12 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 7. TOTAL LEND.
-    if (lendTotals.isNotEmpty) {
+    // 8. OUTSTANDING LEND.
+    if (totalOutstandingLend > 0 ||
+        lendOutstandingByPerson.isNotEmpty) {
       sections.addAll([
         pw.Text(
-          'Total Lend',
+          'Outstanding Lend',
           style: pw.TextStyle(
             fontSize: 17,
             fontWeight: pw.FontWeight.bold,
@@ -1035,8 +1220,14 @@ class _ReportsPageState extends State<ReportsPage> {
         ),
         pw.SizedBox(height: 10),
         pw.TableHelper.fromTextArray(
-          headers: ['Person', 'Total Received'],
-          data: summaryRows(lendTotals),
+          headers: ['Person', 'Remaining Amount'],
+          data: [
+            [
+              'Total Outstanding Lend',
+              _pdfMoney(totalOutstandingLend),
+            ],
+            ...summaryRows(lendOutstandingByPerson),
+          ],
           headerStyle: pw.TextStyle(
             fontWeight: pw.FontWeight.bold,
           ),
@@ -1048,7 +1239,7 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 8. PAYMENT HISTORY.
+    // 9. PAYMENT HISTORY.
     if (paymentRows.isNotEmpty) {
       sections.addAll([
         pw.Text(
@@ -1098,7 +1289,6 @@ class _ReportsPageState extends State<ReportsPage> {
           ),
           pw.SizedBox(height: 6),
 
-          // FIREBASE USER NAME, NOT FINANCIAL ACCOUNT NAMES.
           pw.Text(
             'Accounts: $firebaseAccountName',
             style: const pw.TextStyle(fontSize: 11),
@@ -1258,6 +1448,37 @@ class _ReportsPageState extends State<ReportsPage> {
     }
 
     final netBalance = totalIncome - totalExpense;
+
+    final borrowLendMovements = _borrowLendCashMovements(
+      borrowLends: borrowLends,
+      borrowLendPayments: borrowLendPayments,
+    );
+
+    final totalOutstandingBorrow = _totalOutstanding(
+      borrowLends: borrowLends,
+      borrowLendPayments: borrowLendPayments,
+      type: 'borrow',
+    );
+
+    final totalOutstandingLend = _totalOutstanding(
+      borrowLends: borrowLends,
+      borrowLendPayments: borrowLendPayments,
+      type: 'lend',
+    );
+
+    final borrowOutstandingByPerson =
+        _personWiseOutstandingTotals(
+      borrowLends: borrowLends,
+      borrowLendPayments: borrowLendPayments,
+      type: 'borrow',
+    );
+
+    final lendOutstandingByPerson =
+        _personWiseOutstandingTotals(
+      borrowLends: borrowLends,
+      borrowLendPayments: borrowLendPayments,
+      type: 'lend',
+    );
 
     final sortedCategories = categoryTotals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -1554,6 +1775,76 @@ class _ReportsPageState extends State<ReportsPage> {
           ),
         ),
 
+        // BORROW & LEND CASH MOVEMENTS.
+        // These are separate from income and expenses.
+        _sectionTitle('Borrow & Lend Cash Movements'),
+
+        Row(
+          children: [
+            _summaryCard(
+              title: 'Borrowed Received',
+              amount: formatMoney(
+                borrowLendMovements['borrowedReceived'] ?? 0,
+              ),
+              color: Colors.green,
+              icon: Icons.call_received_rounded,
+            ),
+            const SizedBox(width: 10),
+            _summaryCard(
+              title: 'Lent Given',
+              amount: formatMoney(
+                borrowLendMovements['lentGiven'] ?? 0,
+              ),
+              color: Colors.orange,
+              icon: Icons.call_made_rounded,
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 10),
+
+        Row(
+          children: [
+            _summaryCard(
+              title: 'Borrow Repaid',
+              amount: formatMoney(
+                borrowLendMovements['borrowRepaid'] ?? 0,
+              ),
+              color: Colors.red,
+              icon: Icons.payment_rounded,
+            ),
+            const SizedBox(width: 10),
+            _summaryCard(
+              title: 'Lend Received',
+              amount: formatMoney(
+                borrowLendMovements['lendReceived'] ?? 0,
+              ),
+              color: Colors.teal,
+              icon: Icons.account_balance_wallet_outlined,
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 10),
+
+        Row(
+          children: [
+            _summaryCard(
+              title: 'Outstanding Borrow',
+              amount: formatMoney(totalOutstandingBorrow),
+              color: Colors.deepOrange,
+              icon: Icons.person_outline_rounded,
+            ),
+            const SizedBox(width: 10),
+            _summaryCard(
+              title: 'Outstanding Lend',
+              amount: formatMoney(totalOutstandingLend),
+              color: Colors.blue,
+              icon: Icons.people_outline_rounded,
+            ),
+          ],
+        ),
+
         _sectionTitle('Expense by Category'),
 
         if (sortedCategories.isEmpty)
@@ -1757,29 +2048,19 @@ class _ReportsPageState extends State<ReportsPage> {
         ),
 
         _buildGroupedTotals(
-          title: 'Total Borrow — Person Wise',
-          totals: _personWiseCompletedTotals(
-            borrowLends: borrowLends,
-            borrowLendPayments: borrowLendPayments,
-            type: 'borrow',
-          ),
-          icon: Icons.call_received_rounded,
-          color: Colors.orange,
-          emptyMessage:
-              'No completed borrow payments in this period.',
+          title: 'Outstanding Borrow — Person Wise',
+          totals: borrowOutstandingByPerson,
+          icon: Icons.person_outline_rounded,
+          color: Colors.deepOrange,
+          emptyMessage: 'No outstanding borrowed money.',
         ),
 
         _buildGroupedTotals(
-          title: 'Total Lend — Person Wise',
-          totals: _personWiseCompletedTotals(
-            borrowLends: borrowLends,
-            borrowLendPayments: borrowLendPayments,
-            type: 'lend',
-          ),
-          icon: Icons.call_made_rounded,
-          color: Colors.green,
-          emptyMessage:
-              'No completed lend payments in this period.',
+          title: 'Outstanding Lend — Person Wise',
+          totals: lendOutstandingByPerson,
+          icon: Icons.people_outline_rounded,
+          color: Colors.blue,
+          emptyMessage: 'No outstanding lent money.',
         ),
 
         _buildPaymentHistory(
