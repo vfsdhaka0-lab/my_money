@@ -1,5 +1,5 @@
 
-// ignore_for_file: deprecated_member_use
+ // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 
@@ -238,13 +238,17 @@ class AccountsPage extends StatelessWidget {
       (total, transfer) => total + transfer.amountPaisa,
     );
 
-    // ORIGINAL BORROWING AND LENDING AMOUNTS
+    // ONLY NEW BORROWING AND LENDING RECORDS
+    // AFFECT THE ACCOUNT BALANCE.
+    //
+    // Existing (Old debt) records are excluded.
 
     final borrowedAmount = borrowLends
         .where(
           (item) =>
               item.accountId == account.id &&
-              item.type == 'borrow',
+              item.type == 'borrow' &&
+              item.affectsAccountBalance,
         )
         .fold<int>(
       0,
@@ -255,14 +259,16 @@ class AccountsPage extends StatelessWidget {
         .where(
           (item) =>
               item.accountId == account.id &&
-              item.type == 'lend',
+              item.type == 'lend' &&
+              item.affectsAccountBalance,
         )
         .fold<int>(
       0,
       (total, item) => total + item.amountPaisa,
     );
 
-    // REPAYMENTS MADE FOR BORROWED MONEY
+    // ALL REPAYMENTS MADE FOR BORROWED MONEY
+    // ALWAYS AFFECT THE ACCOUNT BALANCE.
 
     final borrowedRepayments = borrowLendPayments
         .where((payment) => payment.accountId == account.id)
@@ -278,7 +284,8 @@ class AccountsPage extends StatelessWidget {
       (total, payment) => total + payment.amountPaisa,
     );
 
-    // REPAYMENTS RECEIVED FOR LENT MONEY
+    // ALL REPAYMENTS RECEIVED FOR LENT MONEY
+    // ALWAYS AFFECT THE ACCOUNT BALANCE.
 
     final lentRepayments = borrowLendPayments
         .where((payment) => payment.accountId == account.id)
@@ -427,9 +434,6 @@ class AccountsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: background,
-
-      // ACCOUNT LIST
-
       body: StreamBuilder<List<Account>>(
         stream: database.watchAccounts(),
         builder: (context, accountSnapshot) {
@@ -468,8 +472,6 @@ class AccountsPage extends StatelessWidget {
 
               final transactions = transactionSnapshot.data!;
 
-              // DUE PAYMENT STREAM
-
               return StreamBuilder<List<DuePayment>>(
                 stream: database.watchAllDuePayments(),
                 builder: (context, paymentSnapshot) {
@@ -489,8 +491,6 @@ class AccountsPage extends StatelessWidget {
 
                   final duePayments = paymentSnapshot.data!;
 
-                  // TRANSFER STREAM
-
                   return StreamBuilder<List<Transfer>>(
                     stream: database.watchTransfers(),
                     builder: (context, transferSnapshot) {
@@ -509,8 +509,6 @@ class AccountsPage extends StatelessWidget {
                       }
 
                       final transfers = transferSnapshot.data!;
-
-                      // BORROW & LEND STREAM
 
                       return StreamBuilder<List<BorrowLend>>(
                         stream: database.watchBorrowLends(),
@@ -532,12 +530,9 @@ class AccountsPage extends StatelessWidget {
                           final borrowLends =
                               borrowLendSnapshot.data!;
 
-                          // BORROW & LEND REPAYMENT STREAM
-
                           return StreamBuilder<List<BorrowLendPayment>>(
                             stream: database
-                                .select(database.borrowLendPayments)
-                                .watch(),
+                                .watchAllBorrowLendPayments(),
                             builder: (context, borrowPaymentSnapshot) {
                               if (borrowPaymentSnapshot.hasError) {
                                 return Center(
@@ -555,8 +550,6 @@ class AccountsPage extends StatelessWidget {
 
                               final borrowLendPayments =
                                   borrowPaymentSnapshot.data!;
-
-                              // ACCOUNT ADJUSTMENT STREAM
 
                               return StreamBuilder<
                                   List<AccountAdjustment>>(
@@ -583,8 +576,6 @@ class AccountsPage extends StatelessWidget {
                                   final accountAdjustments =
                                       adjustmentSnapshot.data!;
 
-                                  // TOTAL BALANCE
-
                                   final totalBalance = accounts.fold<int>(
                                     0,
                                     (total, account) =>
@@ -606,8 +597,6 @@ class AccountsPage extends StatelessWidget {
                                       bottom: 100,
                                     ),
                                     children: [
-                                      // TOTAL LABEL
-
                                       const Center(
                                         child: Text(
                                           'Total:',
@@ -619,8 +608,6 @@ class AccountsPage extends StatelessWidget {
                                       ),
 
                                       const SizedBox(height: 4),
-
-                                      // TOTAL BALANCE
 
                                       Center(
                                         child: Text(
@@ -634,8 +621,6 @@ class AccountsPage extends StatelessWidget {
                                       ),
 
                                       const SizedBox(height: 32),
-
-                                      // TRANSFER SHORTCUTS
 
                                       Row(
                                         children: [
@@ -674,8 +659,6 @@ class AccountsPage extends StatelessWidget {
 
                                       const SizedBox(height: 24),
 
-                                      // ACCOUNTS
-
                                       if (accounts.isEmpty)
                                         const Padding(
                                           padding: EdgeInsets.all(30),
@@ -704,7 +687,6 @@ class AccountsPage extends StatelessWidget {
                                           key: ValueKey(account.id),
                                           direction:
                                               DismissDirection.endToStart,
-
                                           background: Container(
                                             margin:
                                                 const EdgeInsets.symmetric(
@@ -745,16 +727,13 @@ class AccountsPage extends StatelessWidget {
                                               ],
                                             ),
                                           ),
-
                                           confirmDismiss: (_) async {
                                             return confirmDelete(
                                               context,
                                               account,
                                             );
                                           },
-
                                           onDismissed: (_) {},
-
                                           child: Card(
                                             color: Colors.white,
                                             elevation: 2,
@@ -831,8 +810,6 @@ class AccountsPage extends StatelessWidget {
           );
         },
       ),
-
-      // ADD ACCOUNT BUTTON
 
       floatingActionButton: FloatingActionButton(
         mini: false,
