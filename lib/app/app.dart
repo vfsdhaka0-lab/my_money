@@ -1,5 +1,5 @@
 
- // ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 
 import 'dart:io';
 
@@ -210,12 +210,6 @@ class _StartupRecoveryGateState extends State<StartupRecoveryGate> {
 
   String? _message;
 
-  @override
-  void initState() {
-    super.initState();
-    _checkForBackup();
-  }
-
   Future<void> _checkForBackup() async {
     try {
       final restored = await BackupRestoreService.instance
@@ -258,6 +252,12 @@ class _StartupRecoveryGateState extends State<StartupRecoveryGate> {
         );
       });
     }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _checkForBackup();
   }
 
   @override
@@ -670,8 +670,8 @@ class _MyAccountPageState extends State<MyAccountPage> {
     try {
       // Block new manual and automatic backup uploads.
       // Wait for any upload already in progress.
-      await BackupManager.instance.beginReset();
       backupLockAcquired = true;
+      await BackupManager.instance.beginReset();
 
       // Stop scheduled automatic uploads and wait for
       // any automatic backup operation already running.
@@ -681,6 +681,11 @@ class _MyAccountPageState extends State<MyAccountPage> {
       // Delete the cloud backup before clearing local data.
       // If this fails, the local financial data is preserved.
       await GoogleDriveService.instance.deleteBackup();
+
+      // Remember that this reset was intentional.
+      // Automatic restore must not bring back old data
+      // when this account restarts on this device.
+      await BackupRestoreService.instance.markIntentionalReset();
 
       // Clear only the currently active user's database.
       await database.resetAllFinancialData();
