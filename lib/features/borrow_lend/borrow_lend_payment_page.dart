@@ -1,5 +1,5 @@
 
-// ignore_for_file: deprecated_member_use
+ // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 
@@ -116,6 +116,11 @@ class _BorrowLendPaymentPageState
     });
 
     try {
+      // Every repayment changes the selected account balance.
+      //
+      // Borrow repayment: account balance decreases.
+      // Lend repayment: account balance increases.
+
       await database.addBorrowLendPayment(
         borrowLendId: widget.borrowLendId,
         accountId: _selectedAccountId!,
@@ -129,8 +134,12 @@ class _BorrowLendPaymentPageState
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Repayment saved successfully.'),
+        SnackBar(
+          content: Text(
+            _isBorrow
+                ? 'Payment recorded. Account balance decreased.'
+                : 'Money received. Account balance increased.',
+          ),
         ),
       );
 
@@ -175,6 +184,8 @@ class _BorrowLendPaymentPageState
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            // PERSON AND OUTSTANDING AMOUNT
+
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -210,7 +221,61 @@ class _BorrowLendPaymentPageState
                 ],
               ),
             ),
+            const SizedBox(height: 18),
+
+            // PAYMENT EFFECT INFORMATION
+
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: color.withOpacity(0.25),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    _isBorrow
+                        ? Icons.call_made_rounded
+                        : Icons.call_received_rounded,
+                    color: color,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Paid / Received',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _isBorrow
+                              ? 'You are paying back borrowed money. '
+                                  'Your selected account balance will decrease.'
+                              : 'You are receiving your lent money back. '
+                                  'Your selected account balance will increase.',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 22),
+
+            // REPAYMENT AMOUNT
 
             const Text(
               'Repayment Amount',
@@ -249,6 +314,8 @@ class _BorrowLendPaymentPageState
               },
             ),
             const SizedBox(height: 18),
+
+            // ACCOUNT
 
             const Text(
               'Account',
@@ -320,6 +387,8 @@ class _BorrowLendPaymentPageState
             ),
             const SizedBox(height: 18),
 
+            // DATE
+
             const Text(
               'Date',
               style: TextStyle(fontWeight: FontWeight.w600),
@@ -340,6 +409,8 @@ class _BorrowLendPaymentPageState
             ),
             const SizedBox(height: 18),
 
+            // NOTE
+
             const Text(
               'Note (Optional)',
               style: TextStyle(fontWeight: FontWeight.w600),
@@ -356,6 +427,8 @@ class _BorrowLendPaymentPageState
               ),
             ),
             const SizedBox(height: 28),
+
+            // SAVE BUTTON
 
             SizedBox(
               height: 52,
@@ -377,9 +450,11 @@ class _BorrowLendPaymentPageState
                           strokeWidth: 2,
                         ),
                       )
-                    : const Text(
-                        'Save Repayment',
-                        style: TextStyle(
+                    : Text(
+                        _isBorrow
+                            ? 'Confirm Paid'
+                            : 'Confirm Received',
+                        style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),
