@@ -18,7 +18,11 @@ class AutomaticBackupService {
   Timer? _backupTimer;
   StreamSubscription? _databaseSubscription;
 
+  Future<void>? _backupInProgress;
+
   bool _isReady = false;
+  bool _isPaused = false;
+
   String? _activeUserId;
 
   static const Duration _backupDelay =
@@ -45,15 +49,12 @@ class AutomaticBackupService {
   }
 
   Future<bool> getAutomaticBackupEnabled() async {
-    final file =
-        await _getFile('enabled.txt');
-
+    final file = await _getFile('enabled.txt');
     return file.exists();
   }
 
   Future<DateTime?> getLastSuccessfulBackupTime() async {
-    final file =
-        await _getFile('last_success.txt');
+    final file = await _getFile('last_success.txt');
 
     if (!await file.exists()) return null;
 
@@ -63,8 +64,7 @@ class AutomaticBackupService {
   }
 
   Future<String?> getLastBackupError() async {
-    final file =
-        await _getFile('last_error.txt');
+    final file = await _getFile('last_error.txt');
 
     if (!await file.exists()) return null;
 
@@ -90,6 +90,7 @@ class AutomaticBackupService {
     await stop();
 
     _activeUserId = userId;
+    _isPaused = false;
 
     final activeDatabase = database;
 
@@ -102,6 +103,7 @@ class AutomaticBackupService {
         .listen(
       (_) {
         if (_isReady &&
+            !_isPaused &&
             _activeUserId == userId &&
             DatabaseManager.instance.currentUserId == userId) {
           _scheduleBackup();
@@ -121,7 +123,7 @@ class AutomaticBackupService {
 
       _isReady = await file.exists();
 
-      if (_isReady) {
+      if (_isReady && !_isPaused) {
         await _checkDailyBackup(userId);
       }
     } catch (_) {
@@ -135,6 +137,7 @@ class AutomaticBackupService {
     await file.writeAsString('enabled');
 
     _isReady = true;
+    _isPaused = false;
 
     await _recordBackupSuccess();
   }
@@ -145,24 +148,57 @@ class AutomaticBackupService {
     await file.writeAsString('enabled');
 
     _isReady = true;
+    _isPaused = false;
 
     _scheduleBackup();
   }
 
   void _scheduleBackup() {
-    if (!_isReady || _activeUserId == null) return;
+    if (!_isReady ||
+        _isPaused ||
+        _activeUserId == null) {
+      return;
+    }
 
     _backupTimer?.cancel();
 
     _backupTimer = Timer(_backupDelay, () async {
-      await _performAutomaticBackup();
+      await _runTrackedBackup();
     });
+  }
+
+  Future<void> _runTrackedBackup() async {
+    if (!_isReady ||
+        _isPaused ||
+        _activeUserId == null) {
+      return;
+    }
+
+    final existing = _backupInProgress;
+
+    if (existing != null) {
+      await existing;
+      return;
+    }
+
+    final operation = _performAutomaticBackup();
+
+    _backupInProgress = operation;
+
+    try {
+      await operation;
+    } finally {
+      if (identical(_backupInProgress, operation)) {
+        _backupInProgress = null;
+      }
+    }
   }
 
   Future<void> _performAutomaticBackup() async {
     final userId = _activeUserId;
 
     if (userId == null ||
+        _isPaused ||
         DatabaseManager.instance.currentUserId != userId) {
       return;
     }
@@ -171,20 +207,22 @@ class AutomaticBackupService {
       await BackupManager.instance.backupAutomatically();
 
       if (_activeUserId != userId ||
+          _isPaused ||
           DatabaseManager.instance.currentUserId != userId) {
         return;
       }
 
       await _recordBackupSuccess();
     } catch (error) {
-      if (_activeUserId != userId) return;
+      if (_activeUserId != userId || _isPaused) return;
 
       try {
         final file = await _getFile('last_error.txt');
 
         await file.writeAsString(error.toString());
       } catch (_) {
-        // Keep the app running if error information cannot be saved.
+        // Keep the app running if error information
+        // cannot be saved.
       }
     }
   }
@@ -193,7 +231,7 @@ class AutomaticBackupService {
     final lastBackup =
         await getLastSuccessfulBackupTime();
 
-    if (_activeUserId != userId) return;
+    if (_activeUserId != userId || _isPaused) return;
 
     final now = DateTime.now();
 
@@ -204,7 +242,7 @@ class AutomaticBackupService {
 
     if (!backupIsDue) return;
 
-    await _performAutomaticBackup();
+    await _runTrackedBackup();
   }
 
   Future<void> _recordBackupSuccess() async {
@@ -228,14 +266,60 @@ class AutomaticBackupService {
     }
   }
 
+  /// Pauses automatic backups and waits for any
+  /// currently running automatic upload to finish.
+  ///
+  /// Used before resetting the user's financial data.
+  Future<void> pauseAndWait() async {
+    _isPaused = true;
+    _isReady = false;
+
+    _backupTimer?.cancel();
+    _backupTimer = null;
+
+    final runningBackup = _backupInProgress;
+
+    if (runningBackup != null) {
+      await runningBackup;
+    }
+  }
+
+  /// Re-enables automatic backup after a successful reset.
+  Future<void> resumeAfterReset() async {
+    if (_activeUserId == null) {
+      throw StateError(
+        'Cannot resume backup without an active user.',
+      );
+    }
+
+    final file = await _getFile('enabled.txt');
+
+    await file.writeAsString('enabled');
+
+    _isPaused = false;
+    _isReady = true;
+
+    // Create a fresh backup after the reset.
+    _scheduleBackup();
+  }
+
   Future<void> stop() async {
+    _isPaused = true;
+    _isReady = false;
+
     _backupTimer?.cancel();
     _backupTimer = null;
 
     await _databaseSubscription?.cancel();
     _databaseSubscription = null;
 
-    _isReady = false;
+    final runningBackup = _backupInProgress;
+
+    if (runningBackup != null) {
+      await runningBackup;
+    }
+
     _activeUserId = null;
+    _isPaused = false;
   }
 }
