@@ -301,9 +301,14 @@ class _HomePageState extends State<HomePage> {
   // Stores the time of the first Back press.
   DateTime? _lastBackPressed;
 
+  // Custom notification overlay.
+  OverlayEntry? _exitNotificationEntry;
+
   static const Color primary = Color(0xFF4FA38D);
 
   void selectPage(int index) {
+    _hideExitNotification();
+
     setState(() {
       selectedIndex = index;
       _lastBackPressed = null;
@@ -316,16 +321,59 @@ class _HomePageState extends State<HomePage> {
     _scaffoldKey.currentState?.openDrawer();
   }
 
+  void _hideExitNotification() {
+    final entry = _exitNotificationEntry;
+    _exitNotificationEntry = null;
+
+    if (entry != null && entry.mounted) {
+      entry.remove();
+    }
+  }
+
+  void _showExitNotification() {
+    _hideExitNotification();
+
+    final overlay = Overlay.of(context);
+
+    late final OverlayEntry entry;
+
+    entry = OverlayEntry(
+      builder: (overlayContext) {
+        return Positioned(
+          left: 16,
+          right: 16,
+          bottom: 24,
+          child: SafeArea(
+            top: false,
+            child: _ExitNotification(
+              onDismiss: () {
+                if (identical(_exitNotificationEntry, entry)) {
+                  _hideExitNotification();
+                }
+              },
+            ),
+          ),
+        );
+      },
+    );
+
+    _exitNotificationEntry = entry;
+    overlay.insert(entry);
+  }
+
   void _handleBack() {
     // Close the drawer before changing the selected page.
     if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
-      _scaffoldKey.currentState?.closeDrawer();
+      _hideExitNotification();
       _lastBackPressed = null;
+      _scaffoldKey.currentState?.closeDrawer();
       return;
     }
 
     // Return to Accounts if another home page is selected.
     if (selectedIndex != 0) {
+      _hideExitNotification();
+
       setState(() {
         selectedIndex = 0;
         _lastBackPressed = null;
@@ -339,67 +387,21 @@ class _HomePageState extends State<HomePage> {
     if (_lastBackPressed != null &&
         now.difference(_lastBackPressed!) <=
             const Duration(seconds: 2)) {
+      _hideExitNotification();
+      _lastBackPressed = null;
       SystemNavigator.pop();
       return;
     }
 
-    // First Back press: show the custom notification.
+    // First Back press: show compact custom notification.
     _lastBackPressed = now;
+    _showExitNotification();
+  }
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                ),
-                padding: const EdgeInsets.all(5),
-                child: ClipOval(
-                  child: Image.asset(
-                    'assets/mymoney_icon.png',
-                    fit: BoxFit.contain,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 18),
-              Container(
-                width: 2,
-                height: 42,
-                color: Colors.white54,
-              ),
-              const SizedBox(width: 18),
-              const Expanded(
-                child: Text(
-                  'Press back again to exit.',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: const Color(0xFF202020),
-          elevation: 8,
-          padding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 12,
-          ),
-          margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(40),
-          ),
-        ),
-      );
+  @override
+  void dispose() {
+    _hideExitNotification();
+    super.dispose();
   }
 
   @override
@@ -566,6 +568,8 @@ class _HomePageState extends State<HomePage> {
         bottomNavigationBar: NavigationBar(
           selectedIndex: selectedIndex < 2 ? selectedIndex : 0,
           onDestinationSelected: (index) {
+            _hideExitNotification();
+
             setState(() {
               selectedIndex = index;
               _lastBackPressed = null;
@@ -583,6 +587,136 @@ class _HomePageState extends State<HomePage> {
               label: 'Transactions',
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact animated Back button notification.
+class _ExitNotification extends StatefulWidget {
+  final VoidCallback onDismiss;
+
+  const _ExitNotification({
+    required this.onDismiss,
+  });
+
+  @override
+  State<_ExitNotification> createState() =>
+      _ExitNotificationState();
+}
+
+class _ExitNotificationState extends State<_ExitNotification>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<Offset> _slideAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 250),
+      reverseDuration: const Duration(milliseconds: 220),
+    );
+
+    _fadeAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOut,
+      reverseCurve: Curves.easeIn,
+    );
+
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.35),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
+    );
+
+    _playAnimation();
+  }
+
+  Future<void> _playAnimation() async {
+    await _controller.forward();
+
+    await Future<void>.delayed(
+      const Duration(milliseconds: 1530),
+    );
+
+    if (!mounted) return;
+
+    await _controller.reverse();
+
+    if (!mounted) return;
+
+    widget.onDismiss();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _fadeAnimation,
+      child: SlideTransition(
+        position: _slideAnimation,
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 11,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFF252525),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.20),
+                  blurRadius: 14,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset(
+                  'assets/mymoney_icon.png',
+                  width: 32,
+                  height: 32,
+                  fit: BoxFit.contain,
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  width: 1,
+                  height: 24,
+                  color: Colors.white30,
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Press back again to exit.',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
