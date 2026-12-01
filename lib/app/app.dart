@@ -4,6 +4,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -297,11 +298,15 @@ class _HomePageState extends State<HomePage> {
 
   int selectedIndex = 0;
 
+  // Stores the time of the first Back press.
+  DateTime? _lastBackPressed;
+
   static const Color primary = Color(0xFF4FA38D);
 
   void selectPage(int index) {
     setState(() {
       selectedIndex = index;
+      _lastBackPressed = null;
     });
 
     Navigator.pop(context);
@@ -315,17 +320,86 @@ class _HomePageState extends State<HomePage> {
     // Close the drawer before changing the selected page.
     if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
       _scaffoldKey.currentState?.closeDrawer();
+      _lastBackPressed = null;
       return;
     }
 
-    // If the drawer is closed, return to Accounts.
+    // Return to Accounts if another home page is selected.
     if (selectedIndex != 0) {
       setState(() {
         selectedIndex = 0;
+        _lastBackPressed = null;
       });
-    } else {
-      Navigator.of(context).maybePop();
+      return;
     }
+
+    // Double Back press to exit from Accounts.
+    final now = DateTime.now();
+
+    if (_lastBackPressed != null &&
+        now.difference(_lastBackPressed!) <=
+            const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+
+    // First Back press: show the custom notification.
+    _lastBackPressed = now;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+                padding: const EdgeInsets.all(5),
+                child: ClipOval(
+                  child: Image.asset(
+                    'assets/mymoney_icon.png',
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 18),
+              Container(
+                width: 2,
+                height: 42,
+                color: Colors.white54,
+              ),
+              const SizedBox(width: 18),
+              const Expanded(
+                child: Text(
+                  'Press back again to exit.',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF202020),
+          elevation: 8,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 12,
+          ),
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(40),
+          ),
+        ),
+      );
   }
 
   @override
@@ -343,7 +417,7 @@ class _HomePageState extends State<HomePage> {
     ];
 
     return PopScope(
-      canPop: selectedIndex == 0,
+      canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
 
@@ -494,6 +568,7 @@ class _HomePageState extends State<HomePage> {
           onDestinationSelected: (index) {
             setState(() {
               selectedIndex = index;
+              _lastBackPressed = null;
             });
           },
           destinations: const [
