@@ -340,8 +340,8 @@ class _HomePageState extends State<HomePage> {
     entry = OverlayEntry(
       builder: (overlayContext) {
         return Positioned(
-          left: 16,
-          right: 16,
+          left: 40,
+          right: 40,
           bottom: 24,
           child: SafeArea(
             top: false,
@@ -674,12 +674,12 @@ class _ExitNotificationState extends State<_ExitNotification>
           color: Colors.transparent,
           child: Container(
             padding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 11,
+              horizontal: 12,
+              vertical: 10,
             ),
             decoration: BoxDecoration(
               color: const Color(0xFF252525),
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(40),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.20),
@@ -697,16 +697,17 @@ class _ExitNotificationState extends State<_ExitNotification>
                   height: 32,
                   fit: BoxFit.contain,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Container(
                   width: 1,
                   height: 24,
                   color: Colors.white30,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 const Expanded(
                   child: Text(
                     'Press back again to exit.',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 14,
