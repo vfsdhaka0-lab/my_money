@@ -455,8 +455,9 @@ class _ReportsPageState extends State<ReportsPage> {
   // The record amount is the starting outstanding amount.
   // For old debt records, this is the remaining amount entered by the user.
   //
-  // Only repayments dated on or after the record date and on or before
-  // the selected report end date are deducted.
+  // All repayments dated on or before the selected report end date
+  // are deducted, regardless of whether their date is earlier than
+  // the record date.
   //
   // The report start date is intentionally not used here. This ensures
   // that older repayments are included when calculating the balance
@@ -479,24 +480,7 @@ class _ReportsPageState extends State<ReportsPage> {
         continue;
       }
 
-      // A repayment must not be earlier than the record date.
-      final recordDate = DateTime(
-        record.date.year,
-        record.date.month,
-        record.date.day,
-      );
-
-      final paymentDate = DateTime(
-        payment.date.year,
-        payment.date.month,
-        payment.date.day,
-      );
-
-      if (paymentDate.isBefore(recordDate)) {
-        continue;
-      }
-
-      // Only count repayments up to the selected report end date.
+      // Count repayments dated on or before the report end date.
       if (!_isOnOrBeforeEndDate(payment.date)) {
         continue;
       }
@@ -513,6 +497,7 @@ class _ReportsPageState extends State<ReportsPage> {
         continue;
       }
 
+      // Only include debts that existed by the report end date.
       if (!_isOnOrBeforeEndDate(record.date)) {
         continue;
       }
