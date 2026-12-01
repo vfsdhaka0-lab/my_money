@@ -292,7 +292,8 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage>
+    with SingleTickerProviderStateMixin {
   final GlobalKey<ScaffoldState> _scaffoldKey =
       GlobalKey<ScaffoldState>();
 
@@ -306,8 +307,60 @@ class _HomePageState extends State<HomePage> {
 
   static const Color primary = Color(0xFF4FA38D);
 
+  // Page transition animation.
+  late final AnimationController _pageController;
+  late final Animation<double> _pageFadeAnimation;
+  late final Animation<Offset> _pageSlideAnimation;
+  late final Animation<double> _pageScaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _pageController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 350),
+    );
+
+    _pageFadeAnimation = CurvedAnimation(
+      parent: _pageController,
+      curve: Curves.easeInOutCubic,
+    );
+
+    _pageSlideAnimation = Tween<Offset>(
+      begin: const Offset(0.055, 0),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _pageController,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+
+    _pageScaleAnimation = Tween<double>(
+      begin: 0.985,
+      end: 1.0,
+    ).animate(
+      CurvedAnimation(
+        parent: _pageController,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+
+    // Start with the first page fully visible.
+    _pageController.value = 1.0;
+  }
+
+  void _animatePageTransition() {
+    _pageController.forward(from: 0);
+  }
+
   void selectPage(int index) {
     _hideExitNotification();
+
+    if (index != selectedIndex) {
+      _animatePageTransition();
+    }
 
     setState(() {
       selectedIndex = index;
@@ -374,6 +427,8 @@ class _HomePageState extends State<HomePage> {
     if (selectedIndex != 0) {
       _hideExitNotification();
 
+      _animatePageTransition();
+
       setState(() {
         selectedIndex = 0;
         _lastBackPressed = null;
@@ -401,6 +456,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _hideExitNotification();
+    _pageController.dispose();
     super.dispose();
   }
 
@@ -551,24 +607,42 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
-        body: IndexedStack(
-          index: selectedIndex,
-          children: [
-            const AccountsPage(),
-            const TransactionsPage(),
-            CategoriesPage(onMenuPressed: _openDrawer),
-            const DuesPage(),
-            BorrowLendPage(onMenuPressed: _openDrawer),
-            BackupPage(onMenuPressed: _openDrawer),
-            ReportsPage(onMenuPressed: _openDrawer),
-            FinancialCalendarPage(onMenuPressed: _openDrawer),
-            const MyAccountPage(),
-          ],
+
+        // The IndexedStack keeps every page alive.
+        // The transitions animate the visible stack without
+        // recreating pages or losing their existing state.
+        body: FadeTransition(
+          opacity: _pageFadeAnimation,
+          child: SlideTransition(
+            position: _pageSlideAnimation,
+            child: ScaleTransition(
+              scale: _pageScaleAnimation,
+              child: IndexedStack(
+                index: selectedIndex,
+                children: [
+                  const AccountsPage(),
+                  const TransactionsPage(),
+                  CategoriesPage(onMenuPressed: _openDrawer),
+                  const DuesPage(),
+                  BorrowLendPage(onMenuPressed: _openDrawer),
+                  BackupPage(onMenuPressed: _openDrawer),
+                  ReportsPage(onMenuPressed: _openDrawer),
+                  FinancialCalendarPage(onMenuPressed: _openDrawer),
+                  const MyAccountPage(),
+                ],
+              ),
+            ),
+          ),
         ),
+
         bottomNavigationBar: NavigationBar(
           selectedIndex: selectedIndex < 2 ? selectedIndex : 0,
           onDestinationSelected: (index) {
             _hideExitNotification();
+
+            if (index != selectedIndex) {
+              _animatePageTransition();
+            }
 
             setState(() {
               selectedIndex = index;
