@@ -1375,15 +1375,6 @@ class _ReportsPageState extends State<ReportsPage> {
       categoryNames[category.id] = category.name;
     }
 
-    final Map<int, dynamic> dueById = {
-      for (final due in dues) due.id: due,
-    };
-
-    final Map<int, dynamic> transactionById = {
-      for (final transaction in transactions)
-        transaction.id: transaction,
-    };
-
     final Map<String, Map<String, int>> monthlyTotals = {};
 
     void addMonthlyAmount(
@@ -1406,14 +1397,20 @@ class _ReportsPageState extends State<ReportsPage> {
           (monthlyTotals[key]![type] ?? 0) + amount;
     }
 
+    // Calculate income and expenses.
+    //
+    // Income uses the amount actually received.
+    // Expenses use the full purchase amount, including unpaid due.
+    // Due payments are NOT counted again as expenses because
+    // the complete purchase was already counted on its purchase date.
     for (final transaction in transactions) {
       if (!_isInSelectedRange(transaction.date)) {
         continue;
       }
 
-      final amount = transaction.paidAmountPaisa as int;
-
       if (transaction.type == 'income') {
+        final amount = transaction.paidAmountPaisa as int;
+
         totalIncome += amount;
 
         addMonthlyAmount(
@@ -1422,6 +1419,9 @@ class _ReportsPageState extends State<ReportsPage> {
           amount,
         );
       } else if (transaction.type == 'expense') {
+        // Count the full purchase amount, including unpaid due.
+        final amount = transaction.amountPaisa as int;
+
         totalExpense += amount;
 
         addMonthlyAmount(
@@ -1436,41 +1436,6 @@ class _ReportsPageState extends State<ReportsPage> {
           categoryTotals[categoryId] =
               (categoryTotals[categoryId] ?? 0) + amount;
         }
-      }
-    }
-
-    for (final payment in duePayments) {
-      if (!_isInSelectedRange(payment.date)) {
-        continue;
-      }
-
-      final due = dueById[payment.dueId];
-
-      if (due == null) {
-        continue;
-      }
-
-      final transaction = transactionById[due.transactionId];
-
-      if (transaction == null) {
-        continue;
-      }
-
-      final amount = payment.amountPaisa as int;
-
-      totalExpense += amount;
-
-      addMonthlyAmount(
-        payment.date,
-        'expense',
-        amount,
-      );
-
-      final categoryId = transaction.categoryId;
-
-      if (categoryId != null) {
-        categoryTotals[categoryId] =
-            (categoryTotals[categoryId] ?? 0) + amount;
       }
     }
 
