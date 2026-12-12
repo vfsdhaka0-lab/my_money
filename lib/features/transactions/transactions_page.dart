@@ -89,6 +89,7 @@ class TransactionsPage extends StatelessWidget {
     String accountLabel(Account account) {
       if (account.accountType == 'creditCard') {
         final bank = account.bankName?.trim() ?? '';
+
         return bank.isEmpty
             ? 'Credit Card: ${account.name}'
             : '${account.name} ($bank)';
@@ -107,13 +108,12 @@ class TransactionsPage extends StatelessWidget {
             builder: (context, setModalState) {
               final isCardPurchase = selectedType == 'card_purchase';
               final isCardRefund = selectedType == 'card_refund';
+
               final isCardTransaction =
                   isCardPurchase || isCardRefund;
 
-             
-
-              final isIncome = selectedType == 'income' ||
-                  selectedType == 'card_refund';
+              final isExpense = selectedType == 'expense' ||
+                  selectedType == 'card_purchase';
 
               final isDuePurchase =
                   selectedType == 'expense' &&
