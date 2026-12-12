@@ -22,7 +22,11 @@ dependencies:
   path: ^1.9.1
   archive: ^4.0.7
   image_picker: ^1.2.0
-  package_info_plus: ^8.3.1  
+  package_info_plus: ^8.3.1
+
+  # Local notifications
+  flutter_local_notifications: ^21.0.0
+  timezone: ^0.10.1
 
   # PDF reports and sharing
   pdf: ^3.13.1
