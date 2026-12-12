@@ -14,6 +14,7 @@ import 'tables/transfers.dart';
 import 'tables/borrow_lends.dart';
 import 'tables/borrow_lend_payments.dart';
 import 'tables/account_adjustments.dart';
+import 'tables/credit_card_due_dates.dart';
 
 part 'app_database.g.dart';
 
@@ -29,6 +30,7 @@ part 'app_database.g.dart';
     BorrowLends,
     BorrowLendPayments,
     AccountAdjustments,
+    CreditCardDueDates,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -36,7 +38,7 @@ class AppDatabase extends _$AppDatabase {
       : super(_openConnection(databasePath));
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   // DATABASE MIGRATION
   @override
@@ -86,6 +88,49 @@ class AppDatabase extends _$AppDatabase {
               borrowLends,
               borrowLends.affectsAccountBalance,
             );
+          }
+
+          if (from < 9) {
+            // CREDIT CARD ACCOUNT INFORMATION.
+            await m.addColumn(
+              accounts,
+              accounts.accountType,
+            );
+
+            await m.addColumn(
+              accounts,
+              accounts.bankName,
+            );
+
+            await m.addColumn(
+              accounts,
+              accounts.creditLimitPaisa,
+            );
+
+            // LINK CASH ADVANCE EXPENSES TO TRANSFERS.
+            await m.addColumn(
+              transactions,
+              transactions.relatedTransferId,
+            );
+
+            // CREDIT CARD TRANSFER INFORMATION.
+            await m.addColumn(
+              transfers,
+              transfers.transferType,
+            );
+
+            await m.addColumn(
+              transfers,
+              transfers.cashAdvanceFeePaisa,
+            );
+
+            await m.addColumn(
+              transfers,
+              transfers.interestPaisa,
+            );
+
+            // MONTHLY CREDIT CARD BILLING AND DUE DATES.
+            await m.createTable(creditCardDueDates);
           }
         },
       );
@@ -256,6 +301,10 @@ class AppDatabase extends _$AppDatabase {
     final adjustmentsExist =
         await (select(accountAdjustments)..limit(1)).getSingleOrNull();
 
+    final creditCardDueDatesExist =
+        await (select(creditCardDueDates)..limit(1))
+            .getSingleOrNull();
+
     return accountsExist != null ||
         categoriesExist != null ||
         transactionsExist != null ||
@@ -265,7 +314,8 @@ class AppDatabase extends _$AppDatabase {
         transfersExist != null ||
         borrowLendsExist != null ||
         borrowLendPaymentsExist != null ||
-        adjustmentsExist != null;
+        adjustmentsExist != null ||
+        creditCardDueDatesExist != null;
   }
 
   // RESET ALL FINANCIAL DATA FOR THE CURRENT USER.
@@ -274,6 +324,9 @@ class AppDatabase extends _$AppDatabase {
       await delete(duePayments).go();
       await delete(borrowLendPayments).go();
       await delete(accountAdjustments).go();
+
+      // Delete monthly credit card history.
+      await delete(creditCardDueDates).go();
 
       await delete(dues).go();
       await delete(transfers).go();
@@ -415,6 +468,18 @@ class AppDatabase extends _$AppDatabase {
           .get();
 
       if (linkedAdjustments.isNotEmpty) {
+        return false;
+      }
+
+      // Protect monthly credit card billing history.
+      final linkedCreditCardDueDates =
+          await (select(creditCardDueDates)
+                ..where(
+                  (item) => item.accountId.equals(accountId),
+                ))
+              .get();
+
+      if (linkedCreditCardDueDates.isNotEmpty) {
         return false;
       }
 
