@@ -8,6 +8,10 @@ class Transactions extends Table {
 
   IntColumn get categoryId => integer().nullable()();
 
+  // Links automatically recorded cash-advance fees
+  // and interest to their original transfer.
+  IntColumn get relatedTransferId => integer().nullable()();
+
   TextColumn get title => text()();
 
   // Total income or expense amount.
