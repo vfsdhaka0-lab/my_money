@@ -256,6 +256,11 @@ class _ReportsPageState extends State<ReportsPage> {
     required List borrowLendPayments,
     required List accountAdjustments,
   }) {
+    // Credit cards are liabilities, not cash or bank balances.
+    if (account.accountType == 'creditCard') {
+      return 0;
+    }
+
     var balance = account.openingBalancePaisa as int;
 
     for (final item in transactions) {
@@ -451,17 +456,6 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   // Calculates outstanding debt as of the selected report end date.
-  //
-  // The record amount is the starting outstanding amount.
-  // For old debt records, this is the remaining amount entered by the user.
-  //
-  // All repayments dated on or before the selected report end date
-  // are deducted, regardless of whether their date is earlier than
-  // the record date.
-  //
-  // The report start date is intentionally not used here. This ensures
-  // that older repayments are included when calculating the balance
-  // still outstanding at the report end date.
   Map<String, int> _personWiseOutstandingTotals({
     required List borrowLends,
     required List borrowLendPayments,
@@ -480,7 +474,6 @@ class _ReportsPageState extends State<ReportsPage> {
         continue;
       }
 
-      // Count repayments dated on or before the report end date.
       if (!_isOnOrBeforeEndDate(payment.date)) {
         continue;
       }
@@ -497,7 +490,6 @@ class _ReportsPageState extends State<ReportsPage> {
         continue;
       }
 
-      // Only include debts that existed by the report end date.
       if (!_isOnOrBeforeEndDate(record.date)) {
         continue;
       }
@@ -541,11 +533,6 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   // Cash movements are shown separately from income and expenses.
-  //
-  // New Borrow records: money received.
-  // New Lend records: money given.
-  // Existing historical records: no original cash movement.
-  // Actual repayments: always count as cash movements.
   Map<String, int> _borrowLendCashMovements({
     required List borrowLends,
     required List borrowLendPayments,
@@ -655,7 +642,9 @@ class _ReportsPageState extends State<ReportsPage> {
                     formatMoney(entry.value),
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: color,
+                      color: entry.value < 0
+                          ? Colors.red
+                          : color,
                     ),
                   ),
                 ],
@@ -870,6 +859,7 @@ class _ReportsPageState extends State<ReportsPage> {
     required int totalAdjustments,
     required List sortedCategories,
     required Map<int, String> categoryNames,
+    required int categoryBreakdownTotal,
     required List visibleMonths,
     required Map<String, Map<String, int>> monthlyTotals,
     required List accounts,
@@ -1129,9 +1119,11 @@ class _ReportsPageState extends State<ReportsPage> {
             final name = categoryNames[entry.key] ??
                 'Unknown Category';
 
-            final percentage = totalExpense == 0
+            final percentage = categoryBreakdownTotal == 0
                 ? 0.0
-                : entry.value / totalExpense * 100;
+                : entry.value.abs() /
+                    categoryBreakdownTotal *
+                    100;
 
             return [
               name,
@@ -1362,6 +1354,12 @@ class _ReportsPageState extends State<ReportsPage> {
     required List accountAdjustments,
     required List expenseCategories,
   }) {
+    // Only regular accounts belong in the cash/bank/bKash
+    // balance summary. Credit cards are liabilities.
+    final regularAccounts = accounts
+        .where((account) => account.accountType == 'regular')
+        .toList();
+
     int totalIncome = 0;
     int totalExpense = 0;
 
@@ -1397,29 +1395,61 @@ class _ReportsPageState extends State<ReportsPage> {
           (monthlyTotals[key]![type] ?? 0) + amount;
     }
 
+    // Map account IDs to account information.
+    final accountById = {
+      for (final account in accounts) account.id: account,
+    };
+
     // Calculate income and expenses.
     //
-    // Income uses the amount actually received.
-    // Expenses use the full purchase amount, including unpaid due.
-    // Due payments are NOT counted again as expenses because
-    // the complete purchase was already counted on its purchase date.
+    // Normal income increases income.
+    // Credit card refunds reduce expenses.
+    // All expense transactions count in full.
+    // Cash advances and bill payments are transfers,
+    // so they are not counted as income or expenses.
     for (final transaction in transactions) {
       if (!_isInSelectedRange(transaction.date)) {
         continue;
       }
 
+      final account = accountById[transaction.accountId];
+
+      final isCreditCard =
+          account?.accountType == 'creditCard';
+
       if (transaction.type == 'income') {
-        final amount = transaction.paidAmountPaisa as int;
+        if (isCreditCard) {
+          // Credit card refund reduces expenses.
+          final amount = transaction.amountPaisa as int;
 
-        totalIncome += amount;
+          totalExpense -= amount;
 
-        addMonthlyAmount(
-          transaction.date,
-          'income',
-          amount,
-        );
+          addMonthlyAmount(
+            transaction.date,
+            'expense',
+            -amount,
+          );
+
+          // Show refunds separately in category totals.
+          categoryTotals[-1] =
+              (categoryTotals[-1] ?? 0) - amount;
+
+          categoryNames[-1] = 'Credit Card Refunds';
+        } else {
+          // Normal income from Cash, Bank or bKash.
+          final amount = transaction.paidAmountPaisa as int;
+
+          totalIncome += amount;
+
+          addMonthlyAmount(
+            transaction.date,
+            'income',
+            amount,
+          );
+        }
       } else if (transaction.type == 'expense') {
-        // Count the full purchase amount, including unpaid due.
+        // Includes regular expenses, credit card purchases,
+        // cash advance fees and cash advance interest.
         final amount = transaction.amountPaisa as int;
 
         totalExpense += amount;
@@ -1473,7 +1503,15 @@ class _ReportsPageState extends State<ReportsPage> {
     );
 
     final sortedCategories = categoryTotals.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+      ..sort((a, b) => b.value.abs().compareTo(a.value.abs()));
+
+    // Use gross category movements as the percentage denominator.
+    // This keeps refund percentages valid even when refunds
+    // reduce the net expense total.
+    final categoryBreakdownTotal = categoryTotals.values.fold<int>(
+      0,
+      (total, amount) => total + amount.abs(),
+    );
 
     final sortedMonths = monthlyTotals.keys.toList()..sort();
 
@@ -1490,7 +1528,7 @@ class _ReportsPageState extends State<ReportsPage> {
         highestMonthlyAmount,
         math.max(
           values['income'] ?? 0,
-          values['expense'] ?? 0,
+          (values['expense'] ?? 0).abs(),
         ),
       );
     }
@@ -1630,9 +1668,10 @@ class _ReportsPageState extends State<ReportsPage> {
                   totalAdjustments: totalAdjustments,
                   sortedCategories: sortedCategories,
                   categoryNames: categoryNames,
+                  categoryBreakdownTotal: categoryBreakdownTotal,
                   visibleMonths: visibleMonths,
                   monthlyTotals: monthlyTotals,
-                  accounts: accounts,
+                  accounts: regularAccounts,
                   transactions: transactions,
                   duePayments: duePayments,
                   dues: dues,
@@ -1768,7 +1807,6 @@ class _ReportsPageState extends State<ReportsPage> {
         ),
 
         // BORROW & LEND CASH MOVEMENTS.
-        // These are separate from income and expenses.
         _sectionTitle('Borrow & Lend Cash Movements'),
 
         Row(
@@ -1846,9 +1884,13 @@ class _ReportsPageState extends State<ReportsPage> {
             final name = categoryNames[entry.key] ??
                 'Unknown Category';
 
-            final percentage = totalExpense == 0
+            final percentage = categoryBreakdownTotal == 0
                 ? 0.0
-                : entry.value / totalExpense;
+                : entry.value.abs() / categoryBreakdownTotal;
+
+            final barValue = percentage.clamp(0.0, 1.0);
+
+            final isRefund = entry.value < 0;
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 15),
@@ -1867,8 +1909,9 @@ class _ReportsPageState extends State<ReportsPage> {
                       ),
                       Text(
                         formatMoney(entry.value),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w600,
+                          color: isRefund ? Colors.green : null,
                         ),
                       ),
                     ],
@@ -1877,19 +1920,20 @@ class _ReportsPageState extends State<ReportsPage> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10),
                     child: LinearProgressIndicator(
-                      value: percentage,
+                      value: barValue,
                       minHeight: 9,
                       backgroundColor:
                           Colors.grey.withOpacity(0.15),
                       valueColor:
-                          const AlwaysStoppedAnimation<Color>(
-                        primary,
+                          AlwaysStoppedAnimation<Color>(
+                        isRefund ? Colors.green : primary,
                       ),
                     ),
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '${(percentage * 100).toStringAsFixed(1)}%',
+                    '${(percentage * 100).toStringAsFixed(1)}%'
+                    '${isRefund ? ' • Refund' : ''}',
                     style: TextStyle(
                       fontSize: 11,
                       color: Colors.grey.shade600,
@@ -1956,7 +2000,7 @@ class _ReportsPageState extends State<ReportsPage> {
                         const SizedBox(height: 6),
                         _monthlyBar(
                           label: 'Expense',
-                          amount: expense,
+                          amount: expense.abs(),
                           maxValue: maxValue,
                           color: Colors.red,
                         ),
@@ -1970,10 +2014,10 @@ class _ReportsPageState extends State<ReportsPage> {
 
         _sectionTitle('Account Balance Summary'),
 
-        if (accounts.isEmpty)
-          _emptyMessage('No accounts available.')
+        if (regularAccounts.isEmpty)
+          _emptyMessage('No regular accounts available.')
         else
-          ...accounts.map((account) {
+          ...regularAccounts.map((account) {
             final balance = _accountBalance(
               account: account,
               transactions: transactions,
@@ -2093,7 +2137,7 @@ class _ReportsPageState extends State<ReportsPage> {
     required int maxValue,
     required Color color,
   }) {
-    final ratio = amount / maxValue;
+    final ratio = (amount / maxValue).clamp(0.0, 1.0);
 
     return Row(
       children: [
