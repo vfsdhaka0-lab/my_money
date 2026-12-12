@@ -1,3 +1,4 @@
+
 import 'package:drift/drift.dart';
 
 class Accounts extends Table {
@@ -5,6 +6,20 @@ class Accounts extends Table {
 
   TextColumn get name => text()();
 
+  // regular or creditCard.
+  // Existing accounts remain regular after migration.
+  TextColumn get accountType =>
+      text().withDefault(const Constant('regular'))();
+
+  // Bank issuing the credit card.
+  TextColumn get bankName => text().nullable()();
+
+  // Used only for credit card accounts.
+  IntColumn get creditLimitPaisa =>
+      integer().withDefault(const Constant(0))();
+
+  // Regular account: opening money balance.
+  // Credit card: initial outstanding debt.
   IntColumn get openingBalancePaisa =>
       integer().withDefault(const Constant(0))();
 
