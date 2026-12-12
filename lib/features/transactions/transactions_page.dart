@@ -1,5 +1,5 @@
 
- // ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 
@@ -48,9 +48,21 @@ class TransactionsPage extends StatelessWidget {
     if (accounts.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please add an account first.'),
+          content: Text('Please add an account or credit card first.'),
         ),
       );
+      return;
+    }
+
+    final regularAccounts = accounts
+        .where((account) => account.accountType == 'regular')
+        .toList();
+
+    final creditCards = accounts
+        .where((account) => account.accountType == 'creditCard')
+        .toList();
+
+    if (regularAccounts.isEmpty && creditCards.isEmpty) {
       return;
     }
 
@@ -59,15 +71,31 @@ class TransactionsPage extends StatelessWidget {
     final paidController = TextEditingController();
     final noteController = TextEditingController();
 
-    String selectedType = 'expense';
+    String selectedType =
+        regularAccounts.isNotEmpty ? 'expense' : 'card_purchase';
+
     String paymentStatus = 'paid';
 
-    int selectedAccountId = accounts.first.id;
+    int? selectedAccountId = regularAccounts.isNotEmpty
+        ? regularAccounts.first.id
+        : creditCards.first.id;
+
     int? selectedCategoryId;
     int? selectedStoreId;
 
     DateTime selectedDate = DateTime.now();
     bool isSaving = false;
+
+    String accountLabel(Account account) {
+      if (account.accountType == 'creditCard') {
+        final bank = account.bankName?.trim() ?? '';
+        return bank.isEmpty
+            ? 'Credit Card: ${account.name}'
+            : '${account.name} ($bank)';
+      }
+
+      return account.name;
+    }
 
     try {
       await showModalBottomSheet(
@@ -77,14 +105,27 @@ class TransactionsPage extends StatelessWidget {
         builder: (sheetContext) {
           return StatefulBuilder(
             builder: (context, setModalState) {
+              final isCardPurchase = selectedType == 'card_purchase';
+              final isCardRefund = selectedType == 'card_refund';
+              final isCardTransaction =
+                  isCardPurchase || isCardRefund;
+
+              final isExpense = selectedType == 'expense' ||
+                  selectedType == 'card_purchase';
+
+              final isIncome = selectedType == 'income' ||
+                  selectedType == 'card_refund';
+
               final isDuePurchase =
                   selectedType == 'expense' &&
                   paymentStatus != 'paid';
 
+              final availableAccounts = isCardTransaction
+                  ? creditCards
+                  : regularAccounts;
+
               final availableCategories =
-                  selectedType == 'expense'
-                      ? expenseCategories
-                      : incomeCategories;
+                  isExpense ? expenseCategories : incomeCategories;
 
               final selectedCategoryExists =
                   availableCategories.any(
@@ -93,6 +134,11 @@ class TransactionsPage extends StatelessWidget {
 
               final selectedStoreExists = stores.any(
                 (store) => store.id == selectedStoreId,
+              );
+
+              final selectedAccountExists =
+                  availableAccounts.any(
+                (account) => account.id == selectedAccountId,
               );
 
               return SafeArea(
@@ -134,11 +180,27 @@ class TransactionsPage extends StatelessWidget {
                             value: 'income',
                             child: Text('Income'),
                           ),
+                          DropdownMenuItem(
+                            value: 'card_purchase',
+                            child: Text('Credit Card Purchase'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'card_refund',
+                            child: Text('Credit Card Refund'),
+                          ),
                         ],
                         onChanged: isSaving
                             ? null
                             : (value) {
                                 if (value == null) return;
+
+                                final useCard =
+                                    value == 'card_purchase' ||
+                                    value == 'card_refund';
+
+                                final nextAccounts = useCard
+                                    ? creditCards
+                                    : regularAccounts;
 
                                 setModalState(() {
                                   selectedType = value;
@@ -146,6 +208,11 @@ class TransactionsPage extends StatelessWidget {
                                   selectedCategoryId = null;
                                   selectedStoreId = null;
                                   paidController.clear();
+
+                                  selectedAccountId =
+                                      nextAccounts.isNotEmpty
+                                          ? nextAccounts.first.id
+                                          : null;
                                 });
                               },
                       ),
@@ -157,9 +224,11 @@ class TransactionsPage extends StatelessWidget {
                         value: selectedCategoryExists
                             ? selectedCategoryId
                             : null,
-                        decoration: const InputDecoration(
-                          labelText: 'Category (optional)',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: isCardRefund
+                              ? 'Refund category (optional)'
+                              : 'Category (optional)',
+                          border: const OutlineInputBorder(),
                         ),
                         items: [
                           const DropdownMenuItem<int?>(
@@ -188,10 +257,18 @@ class TransactionsPage extends StatelessWidget {
                       TextField(
                         controller: titleController,
                         enabled: !isSaving,
-                        decoration: const InputDecoration(
-                          labelText: 'Title',
-                          hintText: 'e.g. Grocery shopping',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: isCardPurchase
+                              ? 'Purchase title'
+                              : isCardRefund
+                                  ? 'Refund title'
+                                  : 'Title',
+                          hintText: isCardPurchase
+                              ? 'e.g. Online shopping'
+                              : isCardRefund
+                                  ? 'e.g. Product refund'
+                                  : 'e.g. Grocery shopping',
+                          border: const OutlineInputBorder(),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -210,32 +287,81 @@ class TransactionsPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
 
-                      // ACCOUNT
+                      // ACCOUNT / CREDIT CARD
 
-                      DropdownButtonFormField<int>(
-                        value: selectedAccountId,
-                        decoration: const InputDecoration(
-                          labelText: 'Account',
-                          border: OutlineInputBorder(),
+                      if (availableAccounts.isEmpty)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            isCardTransaction
+                                ? 'Please add a credit card first.'
+                                : 'Please add a regular account first.',
+                            style: const TextStyle(
+                              color: Colors.deepOrange,
+                              fontSize: 13,
+                            ),
+                          ),
+                        )
+                      else
+                        DropdownButtonFormField<int>(
+                          value: selectedAccountExists
+                              ? selectedAccountId
+                              : null,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText: isCardTransaction
+                                ? 'Credit card'
+                                : 'Account',
+                            border: const OutlineInputBorder(),
+                          ),
+                          items: availableAccounts.map((account) {
+                            return DropdownMenuItem<int>(
+                              value: account.id,
+                              child: Text(
+                                accountLabel(account),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: isSaving
+                              ? null
+                              : (value) {
+                                  setModalState(() {
+                                    selectedAccountId = value;
+                                  });
+                                },
                         ),
-                        items: accounts.map((account) {
-                          return DropdownMenuItem(
-                            value: account.id,
-                            child: Text(account.name),
-                          );
-                        }).toList(),
-                        onChanged: isSaving
-                            ? null
-                            : (value) {
-                                if (value == null) return;
 
-                                setModalState(() {
-                                  selectedAccountId = value;
-                                });
-                              },
-                      ),
+                      // CARD TRANSACTION INFORMATION
 
-                      // PAYMENT STATUS FOR EXPENSES
+                      if (isCardPurchase || isCardRefund) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.blue.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            isCardPurchase
+                                ? 'This purchase will increase your credit card outstanding. '
+                                    'Your Cash, bKash, and Bank balances will not change.'
+                                : 'This refund will reduce your credit card outstanding. '
+                                    'It will not increase your Cash, bKash, or Bank balances.',
+                            style: const TextStyle(
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+
+                      // PAYMENT STATUS FOR REGULAR EXPENSES
 
                       if (selectedType == 'expense') ...[
                         const SizedBox(height: 20),
@@ -418,8 +544,6 @@ class TransactionsPage extends StatelessWidget {
                                     amountController.text.trim(),
                                   );
 
-                                  // VALIDATE TITLE AND AMOUNT
-
                                   if (title.isEmpty ||
                                       amount == null ||
                                       amount <= 0) {
@@ -427,6 +551,21 @@ class TransactionsPage extends StatelessWidget {
                                       sheetContext,
                                       'Please enter a valid transaction title '
                                       'and an amount greater than zero.',
+                                    );
+                                    return;
+                                  }
+
+                                  if (selectedAccountId == null ||
+                                      !availableAccounts.any(
+                                        (account) =>
+                                            account.id ==
+                                            selectedAccountId,
+                                      )) {
+                                    await _showValidationDialog(
+                                      sheetContext,
+                                      isCardTransaction
+                                          ? 'Please select a credit card.'
+                                          : 'Please select a regular account.',
                                     );
                                     return;
                                   }
@@ -476,7 +615,30 @@ class TransactionsPage extends StatelessWidget {
                                   });
 
                                   try {
-                                    if (isDuePurchase) {
+                                    final note =
+                                        noteController.text.trim().isEmpty
+                                            ? null
+                                            : noteController.text.trim();
+
+                                    if (isCardPurchase) {
+                                      await database.addCreditCardPurchase(
+                                        accountId: selectedAccountId!,
+                                        title: title,
+                                        amountPaisa: totalPaisa,
+                                        categoryId: selectedCategoryId,
+                                        date: selectedDate,
+                                        note: note,
+                                      );
+                                    } else if (isCardRefund) {
+                                      await database.addCreditCardRefund(
+                                        accountId: selectedAccountId!,
+                                        title: title,
+                                        amountPaisa: totalPaisa,
+                                        categoryId: selectedCategoryId,
+                                        date: selectedDate,
+                                        note: note,
+                                      );
+                                    } else if (isDuePurchase) {
                                       final selectedStore =
                                           stores.firstWhere(
                                         (store) =>
@@ -484,32 +646,24 @@ class TransactionsPage extends StatelessWidget {
                                       );
 
                                       await database.addPurchaseWithDue(
-                                        accountId: selectedAccountId,
+                                        accountId: selectedAccountId!,
                                         title: title,
                                         totalAmountPaisa: totalPaisa,
                                         paidAmountPaisa: paidPaisa,
                                         storeName: selectedStore.name,
                                         categoryId: selectedCategoryId,
                                         date: selectedDate,
-                                        note: noteController.text
-                                                .trim()
-                                                .isEmpty
-                                            ? null
-                                            : noteController.text.trim(),
+                                        note: note,
                                       );
                                     } else {
                                       await database.addTransaction(
-                                        accountId: selectedAccountId,
+                                        accountId: selectedAccountId!,
                                         title: title,
                                         amountPaisa: totalPaisa,
                                         type: selectedType,
                                         categoryId: selectedCategoryId,
                                         date: selectedDate,
-                                        note: noteController.text
-                                                .trim()
-                                                .isEmpty
-                                            ? null
-                                            : noteController.text.trim(),
+                                        note: note,
                                       );
                                     }
 
@@ -517,7 +671,7 @@ class TransactionsPage extends StatelessWidget {
                                       Navigator.pop(sheetContext);
                                     }
                                   } catch (e) {
-                                    if (context.mounted) {
+                                    if (sheetContext.mounted) {
                                       setModalState(() {
                                         isSaving = false;
                                       });
@@ -638,10 +792,25 @@ class TransactionsPage extends StatelessWidget {
 
           final accounts = accountSnapshot.data ?? [];
 
-          final accountNames = {
-            for (final account in accounts)
-              account.id: account.name,
+          final accountMap = {
+            for (final account in accounts) account.id: account,
           };
+
+          String getAccountLabel(int accountId) {
+            final account = accountMap[accountId];
+
+            if (account == null) return 'Unknown account';
+
+            if (account.accountType == 'creditCard') {
+              final bank = account.bankName?.trim() ?? '';
+
+              return bank.isEmpty
+                  ? 'Credit Card: ${account.name}'
+                  : 'Credit Card: ${account.name} ($bank)';
+            }
+
+            return account.name;
+          }
 
           return StreamBuilder<List<Transaction>>(
             stream: database.watchTransactions(),
@@ -675,17 +844,42 @@ class TransactionsPage extends StatelessWidget {
 
                   final isIncome = item.type == 'income';
 
+                  final account = accountMap[item.accountId];
+
+                  final isCreditCard =
+                      account?.accountType == 'creditCard';
+
                   final isPartiallyPaid =
+                      !isCreditCard &&
                       item.paidAmountPaisa > 0 &&
                       item.paidAmountPaisa < item.amountPaisa;
 
                   final isFullDue =
+                      !isCreditCard &&
                       item.type == 'expense' &&
                       item.paidAmountPaisa == 0;
 
                   final accountName =
-                      accountNames[item.accountId] ??
-                          'Unknown account';
+                      getAccountLabel(item.accountId);
+
+                  String paymentInformation;
+
+                  if (isCreditCard && isIncome) {
+                    paymentInformation =
+                        'Refund received on: $accountName';
+                  } else if (isCreditCard) {
+                    paymentInformation =
+                        'Charged to: $accountName';
+                  } else if (isFullDue) {
+                    paymentInformation =
+                        'Fully due — no payment made yet';
+                  } else if (isIncome) {
+                    paymentInformation =
+                        'Received in: $accountName';
+                  } else {
+                    paymentInformation =
+                        'Paid by: $accountName';
+                  }
 
                   return Dismissible(
                     key: ValueKey(item.id),
@@ -751,14 +945,10 @@ class TransactionsPage extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
 
-                            // PAYMENT ACCOUNT INFORMATION
+                            // ACCOUNT INFORMATION
 
                             Text(
-                              isFullDue
-                                  ? 'Fully due — no payment made yet'
-                                  : isIncome
-                                      ? 'Received in: $accountName'
-                                      : 'Paid by: $accountName',
+                              paymentInformation,
                               style: TextStyle(
                                 fontSize: 12,
                                 color: isFullDue
