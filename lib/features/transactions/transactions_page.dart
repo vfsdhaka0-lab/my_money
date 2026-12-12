@@ -110,8 +110,7 @@ class TransactionsPage extends StatelessWidget {
               final isCardTransaction =
                   isCardPurchase || isCardRefund;
 
-              final isExpense = selectedType == 'expense' ||
-                  selectedType == 'card_purchase';
+             
 
               final isIncome = selectedType == 'income' ||
                   selectedType == 'card_refund';
