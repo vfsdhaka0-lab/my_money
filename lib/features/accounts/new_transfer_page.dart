@@ -1,5 +1,4 @@
-
- // ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 
@@ -19,7 +18,12 @@ class _NewTransferPageState extends State<NewTransferPage> {
   static const Color darkText = Color(0xFF414331);
 
   final amountController = TextEditingController();
+  final feeController = TextEditingController();
+  final interestController = TextEditingController();
   final noteController = TextEditingController();
+
+  // regular, cashAdvance, or cardBillPayment.
+  String transferType = 'regular';
 
   int? fromAccountId;
   int? toAccountId;
@@ -31,6 +35,8 @@ class _NewTransferPageState extends State<NewTransferPage> {
   @override
   void dispose() {
     amountController.dispose();
+    feeController.dispose();
+    interestController.dispose();
     noteController.dispose();
     super.dispose();
   }
@@ -50,6 +56,34 @@ class _NewTransferPageState extends State<NewTransferPage> {
     }
   }
 
+  int? parseAmount(String value, {bool optional = false}) {
+    final text = value.trim();
+
+    if (text.isEmpty && optional) return 0;
+
+    final amount = double.tryParse(text);
+
+    if (amount == null || !amount.isFinite || amount < 0) {
+      return null;
+    }
+
+    if (!optional && amount <= 0) {
+      return null;
+    }
+
+    if (amount > 90000000000000) {
+      return null;
+    }
+
+    final paisa = (amount * 100).round();
+
+    if (!optional && paisa <= 0) {
+      return null;
+    }
+
+    return paisa;
+  }
+
   Future<void> saveTransfer() async {
     if (fromAccountId == null || toAccountId == null) {
       showMessage('Please select both accounts.');
@@ -61,23 +95,23 @@ class _NewTransferPageState extends State<NewTransferPage> {
       return;
     }
 
-    final amountText = amountController.text.trim();
-    final amount = double.tryParse(amountText);
+    final amountPaisa = parseAmount(amountController.text);
 
-    if (amount == null || !amount.isFinite || amount <= 0) {
+    if (amountPaisa == null) {
       showMessage('Enter a valid transfer amount.');
       return;
     }
 
-    if (amount > 90000000000000) {
-      showMessage('Transfer amount is too large.');
-      return;
-    }
+    final feePaisa = transferType == 'cashAdvance'
+        ? parseAmount(feeController.text, optional: true)
+        : 0;
 
-    final amountPaisa = (amount * 100).round();
+    final interestPaisa = transferType == 'cashAdvance'
+        ? parseAmount(interestController.text, optional: true)
+        : 0;
 
-    if (amountPaisa <= 0) {
-      showMessage('Transfer amount must be greater than zero.');
+    if (feePaisa == null || interestPaisa == null) {
+      showMessage('Enter valid fee and interest amounts.');
       return;
     }
 
@@ -86,21 +120,49 @@ class _NewTransferPageState extends State<NewTransferPage> {
     });
 
     try {
-      await database.addTransfer(
-        fromAccountId: fromAccountId!,
-        toAccountId: toAccountId!,
-        amountPaisa: amountPaisa,
-        date: selectedDate,
-        note: noteController.text.trim().isEmpty
-            ? null
-            : noteController.text.trim(),
-      );
+      final note = noteController.text.trim().isEmpty
+          ? null
+          : noteController.text.trim();
+
+      if (transferType == 'regular') {
+        await database.addTransfer(
+          fromAccountId: fromAccountId!,
+          toAccountId: toAccountId!,
+          amountPaisa: amountPaisa,
+          date: selectedDate,
+          note: note,
+        );
+      } else if (transferType == 'cashAdvance') {
+        await database.addCreditCardCashAdvance(
+          cardAccountId: fromAccountId!,
+          destinationAccountId: toAccountId!,
+          amountPaisa: amountPaisa,
+          cashAdvanceFeePaisa: feePaisa,
+          interestPaisa: interestPaisa,
+          date: selectedDate,
+          note: note,
+        );
+      } else {
+        await database.addCreditCardBillPayment(
+          sourceAccountId: fromAccountId!,
+          cardAccountId: toAccountId!,
+          amountPaisa: amountPaisa,
+          date: selectedDate,
+          note: note,
+        );
+      }
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Transfer completed successfully.'),
+        SnackBar(
+          content: Text(
+            transferType == 'cashAdvance'
+                ? 'Cash advance completed successfully.'
+                : transferType == 'cardBillPayment'
+                    ? 'Credit card bill payment completed.'
+                    : 'Transfer completed successfully.',
+          ),
         ),
       );
 
@@ -134,12 +196,67 @@ class _NewTransferPageState extends State<NewTransferPage> {
         '${date.year}';
   }
 
+  String get pageTitle {
+    switch (transferType) {
+      case 'cashAdvance':
+        return 'Cash Advance';
+      case 'cardBillPayment':
+        return 'Credit Card Bill Payment';
+      default:
+        return 'New Transfer';
+    }
+  }
+
+  String get fromLabel {
+    switch (transferType) {
+      case 'cashAdvance':
+        return 'Credit Card';
+      case 'cardBillPayment':
+        return 'Pay from account';
+      default:
+        return 'From account';
+    }
+  }
+
+  String get toLabel {
+    switch (transferType) {
+      case 'cashAdvance':
+        return 'Deposit to account';
+      case 'cardBillPayment':
+        return 'Credit Card';
+      default:
+        return 'To account';
+    }
+  }
+
+  String get amountLabel {
+    switch (transferType) {
+      case 'cashAdvance':
+        return 'Cash advance amount (taka)';
+      case 'cardBillPayment':
+        return 'Bill payment amount (taka)';
+      default:
+        return 'Amount (taka)';
+    }
+  }
+
+  String get saveButtonLabel {
+    switch (transferType) {
+      case 'cashAdvance':
+        return 'Take Cash Advance';
+      case 'cardBillPayment':
+        return 'Pay Credit Card Bill';
+      default:
+        return 'Transfer Money';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: background,
       appBar: AppBar(
-        title: const Text('New Transfer'),
+        title: Text(pageTitle),
         backgroundColor: Theme.of(context).colorScheme.primary,
         foregroundColor: Colors.white,
         centerTitle: true,
@@ -166,45 +283,55 @@ class _NewTransferPageState extends State<NewTransferPage> {
             );
           }
 
-          final accounts = snapshot.data!;
+          final allAccounts = snapshot.data!;
 
-          if (accounts.length < 2) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'You need at least two accounts to make a transfer.\n\n'
-                  'Please add another account first.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: darkText,
-                  ),
-                ),
-              ),
-            );
+          final regularAccounts = allAccounts
+              .where((account) => account.accountType == 'regular')
+              .toList();
+
+          final creditCards = allAccounts
+              .where((account) => account.accountType == 'creditCard')
+              .toList();
+
+          final List<Account> fromAccounts;
+          final List<Account> toAccounts;
+
+          switch (transferType) {
+            case 'cashAdvance':
+              fromAccounts = creditCards;
+              toAccounts = regularAccounts;
+              break;
+
+            case 'cardBillPayment':
+              fromAccounts = regularAccounts;
+              toAccounts = creditCards;
+              break;
+
+            default:
+              fromAccounts = regularAccounts;
+              toAccounts = regularAccounts;
           }
 
-          fromAccountId ??= accounts.first.id;
-
-          toAccountId ??= accounts
-              .firstWhere(
-                (account) => account.id != fromAccountId,
-              )
-              .id;
-
-          // Handle accounts being deleted while this screen is open.
-          if (!accounts.any((a) => a.id == fromAccountId)) {
-            fromAccountId = accounts.first.id;
+          if (fromAccounts.isEmpty || toAccounts.isEmpty) {
+            return _buildEmptyState();
           }
 
-          if (!accounts.any((a) => a.id == toAccountId) ||
+          // Keep selected accounts valid if an account is deleted.
+          if (!fromAccounts.any((a) => a.id == fromAccountId)) {
+            fromAccountId = fromAccounts.first.id;
+          }
+
+          if (!toAccounts.any((a) => a.id == toAccountId) ||
               toAccountId == fromAccountId) {
-            toAccountId = accounts
-                .firstWhere(
-                  (account) => account.id != fromAccountId,
-                )
-                .id;
+            toAccountId = toAccounts.firstWhere(
+              (a) => a.id != fromAccountId,
+              orElse: () => toAccounts.first,
+            ).id;
+          }
+
+          // Regular transfers need two different accounts.
+          if (transferType == 'regular' && regularAccounts.length < 2) {
+            return _buildEmptyState();
           }
 
           return SingleChildScrollView(
@@ -214,11 +341,19 @@ class _NewTransferPageState extends State<NewTransferPage> {
               children: [
                 const SizedBox(height: 12),
 
-                const Text(
-                  'Transfer money between your accounts',
+                _buildTransferTypeSelector(),
+
+                const SizedBox(height: 24),
+
+                Text(
+                  transferType == 'cashAdvance'
+                      ? 'Transfer money from your credit card to an account.'
+                      : transferType == 'cardBillPayment'
+                          ? 'Pay your credit card bill from an account.'
+                          : 'Transfer money between your regular accounts.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 17,
+                  style: const TextStyle(
+                    fontSize: 16,
                     color: darkText,
                     fontWeight: FontWeight.w500,
                   ),
@@ -230,15 +365,26 @@ class _NewTransferPageState extends State<NewTransferPage> {
 
                 DropdownButtonFormField<int>(
                   value: fromAccountId,
-                  decoration: const InputDecoration(
-                    labelText: 'From account',
-                    prefixIcon: Icon(Icons.account_balance_wallet),
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: fromLabel,
+                    prefixIcon: Icon(
+                      transferType == 'cashAdvance'
+                          ? Icons.credit_card
+                          : Icons.account_balance_wallet,
+                    ),
+                    border: const OutlineInputBorder(),
                   ),
-                  items: accounts.map((account) {
+                  items: fromAccounts.map((account) {
+                    final label = transferType == 'cashAdvance'
+                        ? '${account.name} (${account.bankName ?? 'Credit Card'})'
+                        : account.name;
+
                     return DropdownMenuItem<int>(
                       value: account.id,
-                      child: Text(account.name),
+                      child: Text(
+                        label,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     );
                   }).toList(),
                   onChanged: isSaving
@@ -250,19 +396,16 @@ class _NewTransferPageState extends State<NewTransferPage> {
                             fromAccountId = value;
 
                             if (toAccountId == value) {
-                              toAccountId = accounts
-                                  .firstWhere(
-                                    (a) => a.id != value,
-                                  )
-                                  .id;
+                              toAccountId = toAccounts.firstWhere(
+                                (a) => a.id != value,
+                                orElse: () => toAccounts.first,
+                              ).id;
                             }
                           });
                         },
                 ),
 
                 const SizedBox(height: 16),
-
-                // TRANSFER ICON
 
                 const Center(
                   child: Icon(
@@ -278,17 +421,30 @@ class _NewTransferPageState extends State<NewTransferPage> {
 
                 DropdownButtonFormField<int>(
                   value: toAccountId,
-                  decoration: const InputDecoration(
-                    labelText: 'To account',
-                    prefixIcon: Icon(Icons.account_balance),
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: toLabel,
+                    prefixIcon: Icon(
+                      transferType == 'cardBillPayment'
+                          ? Icons.credit_card
+                          : Icons.account_balance,
+                    ),
+                    border: const OutlineInputBorder(),
                   ),
-                  items: accounts
-                      .where((account) => account.id != fromAccountId)
+                  items: toAccounts
+                      .where((account) =>
+                          transferType != 'regular' ||
+                          account.id != fromAccountId)
                       .map((account) {
+                    final label = transferType == 'cardBillPayment'
+                        ? '${account.name} (${account.bankName ?? 'Credit Card'})'
+                        : account.name;
+
                     return DropdownMenuItem<int>(
                       value: account.id,
-                      child: Text(account.name),
+                      child: Text(
+                        label,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     );
                   }).toList(),
                   onChanged: isSaving
@@ -304,7 +460,7 @@ class _NewTransferPageState extends State<NewTransferPage> {
 
                 const SizedBox(height: 24),
 
-                // AMOUNT
+                // TRANSFER AMOUNT
 
                 TextField(
                   controller: amountController,
@@ -312,14 +468,73 @@ class _NewTransferPageState extends State<NewTransferPage> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Amount (taka)',
+                  decoration: InputDecoration(
+                    labelText: amountLabel,
                     hintText: 'e.g. 1000 or 1250.50',
                     prefixText: '৳ ',
-                    prefixIcon: Icon(Icons.payments_outlined),
-                    border: OutlineInputBorder(),
+                    prefixIcon: const Icon(Icons.payments_outlined),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
+
+                // CASH ADVANCE FEES AND INTEREST
+
+                if (transferType == 'cashAdvance') ...[
+                  const SizedBox(height: 18),
+
+                  TextField(
+                    controller: feeController,
+                    enabled: !isSaving,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Cash advance fee (optional)',
+                      hintText: 'Enter 0 if there is no fee',
+                      prefixText: '৳ ',
+                      prefixIcon: Icon(Icons.receipt_long_outlined),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  TextField(
+                    controller: interestController,
+                    enabled: !isSaving,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Interest charged now (optional)',
+                      hintText: 'Enter 0 if no interest is charged now',
+                      prefixText: '৳ ',
+                      prefixIcon: Icon(Icons.percent),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: primary.withOpacity(0.09),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'The cash advance amount will be transferred to '
+                      'your selected account. Any fee and interest entered '
+                      'here will automatically be recorded as separate '
+                      'expenses and added to your credit card outstanding.',
+                      style: TextStyle(
+                        color: darkText,
+                        fontSize: 13,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+                ],
 
                 const SizedBox(height: 18),
 
@@ -348,7 +563,7 @@ class _NewTransferPageState extends State<NewTransferPage> {
                   maxLines: 2,
                   decoration: const InputDecoration(
                     labelText: 'Note (optional)',
-                    hintText: 'e.g. Cash to bKash',
+                    hintText: 'Add a note',
                     prefixIcon: Icon(Icons.notes),
                     border: OutlineInputBorder(),
                   ),
@@ -356,7 +571,7 @@ class _NewTransferPageState extends State<NewTransferPage> {
 
                 const SizedBox(height: 30),
 
-                // SAVE TRANSFER
+                // SAVE
 
                 SizedBox(
                   height: 52,
@@ -371,9 +586,13 @@ class _NewTransferPageState extends State<NewTransferPage> {
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(Icons.swap_horiz),
+                        : Icon(
+                            transferType == 'cardBillPayment'
+                                ? Icons.credit_score
+                                : Icons.swap_horiz,
+                          ),
                     label: Text(
-                      isSaving ? 'Saving...' : 'Transfer Money',
+                      isSaving ? 'Saving...' : saveButtonLabel,
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
@@ -389,6 +608,95 @@ class _NewTransferPageState extends State<NewTransferPage> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildTransferTypeSelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Transfer type',
+          style: TextStyle(
+            color: darkText,
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+          ),
+        ),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          value: transferType,
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.swap_horiz),
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(
+              value: 'regular',
+              child: Text('Regular Transfer'),
+            ),
+            DropdownMenuItem(
+              value: 'cashAdvance',
+              child: Text('Credit Card Cash Advance'),
+            ),
+            DropdownMenuItem(
+              value: 'cardBillPayment',
+              child: Text('Credit Card Bill Payment'),
+            ),
+          ],
+          onChanged: isSaving
+              ? null
+              : (value) {
+                  if (value == null) return;
+
+                  setState(() {
+                    transferType = value;
+                    fromAccountId = null;
+                    toAccountId = null;
+                  });
+                },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmptyState() {
+    String message;
+
+    switch (transferType) {
+      case 'cashAdvance':
+        message =
+            'You need at least one credit card and one regular account '
+            'to make a cash advance.\n\n'
+            'Please add the required accounts first.';
+        break;
+
+      case 'cardBillPayment':
+        message =
+            'You need at least one regular account and one credit card '
+            'to make a bill payment.\n\n'
+            'Please add the required accounts first.';
+        break;
+
+      default:
+        message =
+            'You need at least two regular accounts to make a transfer.\n\n'
+            'Please add another regular account first.';
+    }
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 16,
+            color: darkText,
+            height: 1.5,
+          ),
+        ),
       ),
     );
   }
