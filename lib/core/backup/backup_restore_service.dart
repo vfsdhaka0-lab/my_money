@@ -1,5 +1,5 @@
 
-// ignore_for_file: deprecated_member_use
+ // ignore_for_file: deprecated_member_use
 
 import 'dart:io';
 
@@ -18,6 +18,39 @@ class BackupRestoreService {
 
   static final BackupRestoreService instance =
       BackupRestoreService._();
+
+  // =====================================
+  // BACKUP COMPATIBILITY HELPERS
+  // =====================================
+
+  Future<bool> _backupHasTable(String tableName) async {
+    final result = await database.customSelect(
+      '''
+      SELECT name
+      FROM backup_db.sqlite_master
+      WHERE type = 'table'
+        AND name = ?
+      ''',
+      variables: [
+        Variable.withString(tableName),
+      ],
+    ).get();
+
+    return result.isNotEmpty;
+  }
+
+  Future<bool> _backupHasColumn(
+    String tableName,
+    String columnName,
+  ) async {
+    final result = await database.customSelect(
+      'PRAGMA backup_db.table_info($tableName)',
+    ).get();
+
+    return result.any(
+      (row) => row.read<String>('name') == columnName,
+    );
+  }
 
   // =====================================
   // INTENTIONAL RESET MARKER
@@ -40,19 +73,13 @@ class BackupRestoreService {
     );
   }
 
-  /// Records that the current user intentionally reset
-  /// MyMoney on this device.
   Future<void> markIntentionalReset() async {
     final file = await _getResetMarkerFile();
-
     await file.writeAsString('reset');
   }
 
-  /// Checks whether automatic restore was disabled
-  /// by an intentional reset on this device.
   Future<bool> wasIntentionallyReset() async {
     final file = await _getResetMarkerFile();
-
     return file.exists();
   }
 
@@ -60,18 +87,7 @@ class BackupRestoreService {
   // AUTOMATIC RESTORE
   // =====================================
 
-  /// Automatically restores from Google Drive only
-  /// when the local database contains no financial data.
-  ///
-  /// Does not restore automatically after an intentional
-  /// reset on this device.
-  ///
-  /// Returns true if a backup was restored.
-  /// Returns false if local data exists, a reset marker
-  /// exists, or no cloud backup is available.
   Future<bool> restoreFromGoogleDriveIfLocalDatabaseEmpty() async {
-    // Do not automatically restore after the user
-    // intentionally reset this account on this device.
     if (await wasIntentionallyReset()) {
       return false;
     }
@@ -79,7 +95,6 @@ class BackupRestoreService {
     final hasExistingData =
         await database.hasExistingFinancialData();
 
-    // Never overwrite existing local financial data.
     if (hasExistingData) {
       return false;
     }
@@ -93,7 +108,6 @@ class BackupRestoreService {
 
     await _restoreFromBackupFile(backupFile);
 
-    // Enable automatic backup after successful restore.
     await AutomaticBackupService.instance
         .enableAutomaticBackup();
 
@@ -104,8 +118,6 @@ class BackupRestoreService {
   // MANUAL RESTORE
   // =====================================
 
-  /// Manual restore intentionally retains the existing
-  /// behavior of replacing local database data.
   Future<void> restoreFromGoogleDrive() async {
     final backupFile =
         await GoogleDriveService.instance.downloadBackup();
@@ -182,8 +194,7 @@ class BackupRestoreService {
         ),
       );
 
-      // Replace this user's image folder with the
-      // images contained in the selected backup.
+      // Replace this user's image folder.
       if (await destinationImages.exists()) {
         await destinationImages.delete(recursive: true);
       }
@@ -219,10 +230,53 @@ class BackupRestoreService {
       );
 
       try {
+        // Check the backup structure before restoring.
+        final hasAccountType =
+            await _backupHasColumn('accounts', 'account_type');
+
+        final hasBankName =
+            await _backupHasColumn('accounts', 'bank_name');
+
+        final hasCreditLimit =
+            await _backupHasColumn(
+          'accounts',
+          'credit_limit_paisa',
+        );
+
+        final hasRelatedTransfer =
+            await _backupHasColumn(
+          'transactions',
+          'related_transfer_id',
+        );
+
+        final hasTransferType =
+            await _backupHasColumn(
+          'transfers',
+          'transfer_type',
+        );
+
+        final hasCashAdvanceFee =
+            await _backupHasColumn(
+          'transfers',
+          'cash_advance_fee_paisa',
+        );
+
+        final hasInterest =
+            await _backupHasColumn(
+          'transfers',
+          'interest_paisa',
+        );
+
+        final hasDueDateTable =
+            await _backupHasTable('credit_card_due_dates');
+
+        final hasAdjustmentTable =
+            await _backupHasTable('account_adjustments');
+
         await database.transaction(() async {
           // =====================================
           // DELETE EXISTING RECORDS
-          // Child records must be deleted first.
+          // Child records first.
           // =====================================
 
           await database.customUpdate(
@@ -279,6 +333,13 @@ class BackupRestoreService {
             updateKind: UpdateKind.delete,
           );
 
+          // Delete monthly card dates before accounts.
+          await database.customUpdate(
+            'DELETE FROM credit_card_due_dates',
+            updates: {database.creditCardDueDates},
+            updateKind: UpdateKind.delete,
+          );
+
           await database.customUpdate(
             'DELETE FROM accounts',
             updates: {database.accounts},
@@ -286,30 +347,55 @@ class BackupRestoreService {
           );
 
           // =====================================
-          // RESTORE SAVED RECORDS
-          // Parent records must be restored first.
+          // RESTORE ACCOUNTS
+          // Supports old version 8 backups.
           // =====================================
+
+          final accountTypeExpression = hasAccountType
+              ? 'account_type'
+              : "'regular'";
+
+          final bankNameExpression = hasBankName
+              ? 'bank_name'
+              : 'NULL';
+
+          final creditLimitExpression = hasCreditLimit
+              ? 'credit_limit_paisa'
+              : '0';
 
           await database.customInsert(
             '''
-            INSERT INTO accounts
-            SELECT * FROM backup_db.accounts
+            INSERT INTO accounts (
+              id,
+              name,
+              account_type,
+              bank_name,
+              credit_limit_paisa,
+              opening_balance_paisa,
+              currency,
+              created_at,
+              is_active
+            )
+            SELECT
+              id,
+              name,
+              $accountTypeExpression,
+              $bankNameExpression,
+              $creditLimitExpression,
+              opening_balance_paisa,
+              currency,
+              created_at,
+              is_active
+            FROM backup_db.accounts
             ''',
             updates: {database.accounts},
           );
 
-          // Older backups may not contain this table.
-          final adjustmentTable =
-              await database.customSelect(
-            '''
-            SELECT name
-            FROM backup_db.sqlite_master
-            WHERE type = 'table'
-              AND name = 'account_adjustments'
-            ''',
-          ).get();
+          // =====================================
+          // RESTORE ACCOUNT ADJUSTMENTS
+          // =====================================
 
-          if (adjustmentTable.isNotEmpty) {
+          if (hasAdjustmentTable) {
             await database.customInsert(
               '''
               INSERT INTO account_adjustments
@@ -318,6 +404,10 @@ class BackupRestoreService {
               updates: {database.accountAdjustments},
             );
           }
+
+          // =====================================
+          // RESTORE CATEGORIES AND STORES
+          // =====================================
 
           await database.customInsert(
             '''
@@ -335,13 +425,52 @@ class BackupRestoreService {
             updates: {database.stores},
           );
 
+          // =====================================
+          // RESTORE TRANSACTIONS
+          // Supports old backups without
+          // related_transfer_id.
+          // =====================================
+
+          final relatedTransferExpression =
+              hasRelatedTransfer
+                  ? 'related_transfer_id'
+                  : 'NULL';
+
           await database.customInsert(
             '''
-            INSERT INTO transactions
-            SELECT * FROM backup_db.transactions
+            INSERT INTO transactions (
+              id,
+              account_id,
+              category_id,
+              related_transfer_id,
+              title,
+              amount_paisa,
+              paid_amount_paisa,
+              type,
+              note,
+              date,
+              created_at
+            )
+            SELECT
+              id,
+              account_id,
+              category_id,
+              $relatedTransferExpression,
+              title,
+              amount_paisa,
+              paid_amount_paisa,
+              type,
+              note,
+              date,
+              created_at
+            FROM backup_db.transactions
             ''',
             updates: {database.transactions},
           );
+
+          // =====================================
+          // RESTORE DUES
+          // =====================================
 
           await database.customInsert(
             '''
@@ -359,13 +488,72 @@ class BackupRestoreService {
             updates: {database.duePayments},
           );
 
+          // =====================================
+          // RESTORE TRANSFERS
+          // Supports old backups without
+          // credit-card transfer fields.
+          // =====================================
+
+          final transferTypeExpression = hasTransferType
+              ? 'transfer_type'
+              : "'regular'";
+
+          final feeExpression = hasCashAdvanceFee
+              ? 'cash_advance_fee_paisa'
+              : '0';
+
+          final interestExpression = hasInterest
+              ? 'interest_paisa'
+              : '0';
+
           await database.customInsert(
             '''
-            INSERT INTO transfers
-            SELECT * FROM backup_db.transfers
+            INSERT INTO transfers (
+              id,
+              from_account_id,
+              to_account_id,
+              transfer_type,
+              amount_paisa,
+              cash_advance_fee_paisa,
+              interest_paisa,
+              date,
+              note,
+              created_at
+            )
+            SELECT
+              id,
+              from_account_id,
+              to_account_id,
+              $transferTypeExpression,
+              amount_paisa,
+              $feeExpression,
+              $interestExpression,
+              date,
+              note,
+              created_at
+            FROM backup_db.transfers
             ''',
             updates: {database.transfers},
           );
+
+          // =====================================
+          // RESTORE MONTHLY CREDIT CARD DATES
+          // Old backups may not contain this table.
+          // =====================================
+
+          if (hasDueDateTable) {
+            await database.customInsert(
+              '''
+              INSERT INTO credit_card_due_dates
+              SELECT * FROM backup_db.credit_card_due_dates
+              ''',
+              updates: {database.creditCardDueDates},
+            );
+          }
+
+          // =====================================
+          // RESTORE BORROW & LEND
+          // =====================================
 
           await database.customInsert(
             '''
@@ -385,7 +573,6 @@ class BackupRestoreService {
 
           // =====================================
           // CORRECT STORE IMAGE PATHS
-          // Use the active user's image directory.
           // =====================================
 
           final stores = await database.customSelect(
