@@ -40,7 +40,10 @@ class AppDatabase extends _$AppDatabase {
   @override
   int get schemaVersion => 9;
 
+  // =====================================
   // DATABASE MIGRATION
+  // =====================================
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async {
@@ -91,7 +94,6 @@ class AppDatabase extends _$AppDatabase {
           }
 
           if (from < 9) {
-            // CREDIT CARD ACCOUNT INFORMATION.
             await m.addColumn(
               accounts,
               accounts.accountType,
@@ -107,13 +109,11 @@ class AppDatabase extends _$AppDatabase {
               accounts.creditLimitPaisa,
             );
 
-            // LINK CASH ADVANCE EXPENSES TO TRANSFERS.
             await m.addColumn(
               transactions,
               transactions.relatedTransferId,
             );
 
-            // CREDIT CARD TRANSFER INFORMATION.
             await m.addColumn(
               transfers,
               transfers.transferType,
@@ -129,23 +129,23 @@ class AppDatabase extends _$AppDatabase {
               transfers.interestPaisa,
             );
 
-            // MONTHLY CREDIT CARD BILLING AND DUE DATES.
             await m.createTable(creditCardDueDates);
           }
         },
       );
 
+  // =====================================
   // ACCOUNT BALANCE VALIDATION
-  //
-  // Only accounts whose name contains "bank" can go negative.
-  // All other accounts must have enough balance before an
-  // outgoing payment, transfer, or negative adjustment.
+  // =====================================
+
   Future<void> _checkAccountBalance({
     required int accountId,
     required int outgoingAmountPaisa,
   }) async {
     if (outgoingAmountPaisa <= 0) {
-      throw ArgumentError('Payment must be greater than zero.');
+      throw ArgumentError(
+        'Payment must be greater than zero.',
+      );
     }
 
     final account = await (select(accounts)
@@ -154,6 +154,13 @@ class AppDatabase extends _$AppDatabase {
 
     if (account == null) {
       throw StateError('Account not found.');
+    }
+
+    // Credit cards cannot be used as cash accounts.
+    if (account.accountType == 'creditCard') {
+      throw StateError(
+        'Credit cards cannot be used as regular cash accounts.',
+      );
     }
 
     // Bank accounts are allowed to have negative balances.
@@ -183,7 +190,6 @@ class AppDatabase extends _$AppDatabase {
       currentBalance -= payment.amountPaisa;
     }
 
-    // Include previous transfers in the balance.
     final accountTransfers = await (select(transfers)
           ..where(
             (transfer) =>
@@ -202,8 +208,6 @@ class AppDatabase extends _$AppDatabase {
       }
     }
 
-    // Include only borrowing and lending records
-    // that actually changed the account balance.
     final accountBorrowLends = await (select(borrowLends)
           ..where((item) => item.accountId.equals(accountId)))
         .get();
@@ -218,7 +222,6 @@ class AppDatabase extends _$AppDatabase {
       }
     }
 
-    // Every repayment affects the account balance.
     final accountBorrowLendPayments =
         await (select(borrowLendPayments)
               ..where((payment) => payment.accountId.equals(accountId)))
@@ -240,7 +243,6 @@ class AppDatabase extends _$AppDatabase {
       }
     }
 
-    // Include previous account balance adjustments.
     final accountAdjustmentsList =
         await (select(accountAdjustments)
               ..where(
@@ -260,16 +262,167 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
+  // =====================================
   // ACCOUNTS
+  // =====================================
+
   Stream<List<Account>> watchAccounts() {
     return select(accounts).watch();
   }
 
+  Stream<List<Account>> watchCreditCards() {
+    return (select(accounts)
+          ..where((a) => a.accountType.equals('creditCard'))
+          ..where((a) => a.isActive.equals(true))
+          ..orderBy([
+            (a) => OrderingTerm.asc(a.name),
+          ]))
+        .watch();
+  }
+
+  Future<int> addAccount({
+    required String name,
+    required int openingBalancePaisa,
+    String accountType = 'regular',
+    String? bankName,
+    int creditLimitPaisa = 0,
+  }) async {
+    if (name.trim().isEmpty) {
+      throw ArgumentError('Account name cannot be empty.');
+    }
+
+    if (openingBalancePaisa < 0) {
+      throw ArgumentError(
+        'Opening balance cannot be negative.',
+      );
+    }
+
+    if (accountType != 'regular' &&
+        accountType != 'creditCard') {
+      throw ArgumentError('Invalid account type.');
+    }
+
+    if (accountType == 'creditCard') {
+      if (bankName == null || bankName.trim().isEmpty) {
+        throw ArgumentError(
+          'Please enter the credit card issuing bank.',
+        );
+      }
+
+      if (creditLimitPaisa <= 0) {
+        throw ArgumentError(
+          'Credit limit must be greater than zero.',
+        );
+      }
+
+      if (openingBalancePaisa > creditLimitPaisa) {
+        throw ArgumentError(
+          'Opening outstanding cannot exceed the credit limit.',
+        );
+      }
+    }
+
+    return into(accounts).insert(
+      AccountsCompanion.insert(
+        name: name.trim(),
+        accountType: Value(accountType),
+        bankName: Value(bankName?.trim()),
+        creditLimitPaisa: Value(creditLimitPaisa),
+        openingBalancePaisa: Value(openingBalancePaisa),
+      ),
+    );
+  }
+
+  // =====================================
+  // CREDIT CARD BALANCE CALCULATIONS
+  // =====================================
+
+  Future<int> getCreditCardOutstanding(
+    int accountId,
+  ) async {
+    final account = await (select(accounts)
+          ..where((a) => a.id.equals(accountId)))
+        .getSingleOrNull();
+
+    if (account == null ||
+        account.accountType != 'creditCard') {
+      throw StateError('Credit card account not found.');
+    }
+
+    var outstanding = account.openingBalancePaisa;
+
+    final cardTransactions = await (select(transactions)
+          ..where((t) => t.accountId.equals(accountId)))
+        .get();
+
+    for (final item in cardTransactions) {
+      if (item.type == 'expense') {
+        outstanding += item.amountPaisa;
+      } else if (item.type == 'income') {
+        outstanding -= item.amountPaisa;
+      }
+    }
+
+    final cardTransfers = await (select(transfers)
+          ..where(
+            (t) =>
+                t.fromAccountId.equals(accountId) |
+                t.toAccountId.equals(accountId),
+          ))
+        .get();
+
+    for (final item in cardTransfers) {
+      if (item.transferType == 'cashAdvance' &&
+          item.fromAccountId == accountId) {
+        outstanding += item.amountPaisa;
+      }
+
+      if (item.transferType == 'cardBillPayment' &&
+          item.toAccountId == accountId) {
+        outstanding -= item.amountPaisa;
+      }
+    }
+
+    return outstanding;
+  }
+
+  Future<int> getAvailableCredit(int accountId) async {
+    final account = await (select(accounts)
+          ..where((a) => a.id.equals(accountId)))
+        .getSingleOrNull();
+
+    if (account == null ||
+        account.accountType != 'creditCard') {
+      throw StateError('Credit card account not found.');
+    }
+
+    final outstanding =
+        await getCreditCardOutstanding(accountId);
+
+    return account.creditLimitPaisa - outstanding;
+  }
+
+  Future<void> _checkCreditCardLimit({
+    required int accountId,
+    required int additionalDebtPaisa,
+  }) async {
+    if (additionalDebtPaisa <= 0) {
+      throw ArgumentError(
+        'Credit amount must be greater than zero.',
+      );
+    }
+
+    final available = await getAvailableCredit(accountId);
+
+    if (additionalDebtPaisa > available) {
+      throw StateError(
+        'Insufficient available credit. '
+        'Available credit: ${available / 100} Tk.',
+      );
+    }
+  }
+
   // CHECK WHETHER THIS INSTALLATION ALREADY HAS DATA.
-  //
-  // Used before automatic cloud restore.
-  // If any table contains data, automatic restore must not
-  // overwrite the existing local database.
   Future<bool> hasExistingFinancialData() async {
     final accountsExist =
         await (select(accounts)..limit(1)).getSingleOrNull();
@@ -324,34 +477,83 @@ class AppDatabase extends _$AppDatabase {
       await delete(duePayments).go();
       await delete(borrowLendPayments).go();
       await delete(accountAdjustments).go();
-
-      // Delete monthly credit card history.
       await delete(creditCardDueDates).go();
-
       await delete(dues).go();
       await delete(transfers).go();
       await delete(borrowLends).go();
       await delete(transactions).go();
-
       await delete(stores).go();
       await delete(categories).go();
       await delete(accounts).go();
     });
   }
 
-  Future<int> addAccount({
-    required String name,
-    required int openingBalancePaisa,
-  }) {
-    return into(accounts).insert(
-      AccountsCompanion.insert(
-        name: name,
-        openingBalancePaisa: Value(openingBalancePaisa),
-      ),
-    );
+  // DELETE ACCOUNT ONLY WHEN UNUSED.
+  Future<bool> deleteAccountIfUnused(int accountId) async {
+    return transaction(() async {
+      final linkedTransactions = await (select(transactions)
+            ..where((t) => t.accountId.equals(accountId)))
+          .get();
+
+      if (linkedTransactions.isNotEmpty) return false;
+
+      final linkedPayments = await (select(duePayments)
+            ..where((payment) => payment.accountId.equals(accountId)))
+          .get();
+
+      if (linkedPayments.isNotEmpty) return false;
+
+      final linkedTransfers = await (select(transfers)
+            ..where(
+              (transfer) =>
+                  transfer.fromAccountId.equals(accountId) |
+                  transfer.toAccountId.equals(accountId),
+            ))
+          .get();
+
+      if (linkedTransfers.isNotEmpty) return false;
+
+      final linkedBorrowLends = await (select(borrowLends)
+            ..where((item) => item.accountId.equals(accountId)))
+          .get();
+
+      if (linkedBorrowLends.isNotEmpty) return false;
+
+      final linkedBorrowLendPayments =
+          await (select(borrowLendPayments)
+                ..where(
+                  (payment) => payment.accountId.equals(accountId),
+                ))
+              .get();
+
+      if (linkedBorrowLendPayments.isNotEmpty) return false;
+
+      final linkedAdjustments = await (select(accountAdjustments)
+            ..where((item) => item.accountId.equals(accountId)))
+          .get();
+
+      if (linkedAdjustments.isNotEmpty) return false;
+
+      final linkedCreditCardDueDates =
+          await (select(creditCardDueDates)
+                ..where(
+                  (item) => item.accountId.equals(accountId),
+                ))
+              .get();
+
+      if (linkedCreditCardDueDates.isNotEmpty) return false;
+
+      await (delete(accounts)
+            ..where((a) => a.id.equals(accountId)))
+          .go();
+
+      return true;
+    });
   }
 
+  // =====================================
   // ACCOUNT ADJUSTMENTS
+  // =====================================
 
   Stream<List<AccountAdjustment>> watchAccountAdjustments(
     int accountId,
@@ -395,6 +597,12 @@ class AppDatabase extends _$AppDatabase {
         throw StateError('Account not found.');
       }
 
+      if (account.accountType == 'creditCard') {
+        throw StateError(
+          'Use credit-card transactions to adjust card outstanding.',
+        );
+      }
+
       if (amountPaisa < 0) {
         await _checkAccountBalance(
           accountId: accountId,
@@ -413,85 +621,10 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  // DELETE ACCOUNT ONLY WHEN UNUSED
-  Future<bool> deleteAccountIfUnused(int accountId) async {
-    return transaction(() async {
-      final linkedTransactions = await (select(transactions)
-            ..where((t) => t.accountId.equals(accountId)))
-          .get();
-
-      if (linkedTransactions.isNotEmpty) {
-        return false;
-      }
-
-      final linkedPayments = await (select(duePayments)
-            ..where((payment) => payment.accountId.equals(accountId)))
-          .get();
-
-      if (linkedPayments.isNotEmpty) {
-        return false;
-      }
-
-      final linkedTransfers = await (select(transfers)
-            ..where(
-              (transfer) =>
-                  transfer.fromAccountId.equals(accountId) |
-                  transfer.toAccountId.equals(accountId),
-            ))
-          .get();
-
-      if (linkedTransfers.isNotEmpty) {
-        return false;
-      }
-
-      final linkedBorrowLends = await (select(borrowLends)
-            ..where((item) => item.accountId.equals(accountId)))
-          .get();
-
-      if (linkedBorrowLends.isNotEmpty) {
-        return false;
-      }
-
-      final linkedBorrowLendPayments =
-          await (select(borrowLendPayments)
-                ..where(
-                  (payment) => payment.accountId.equals(accountId),
-                ))
-              .get();
-
-      if (linkedBorrowLendPayments.isNotEmpty) {
-        return false;
-      }
-
-      final linkedAdjustments = await (select(accountAdjustments)
-            ..where((item) => item.accountId.equals(accountId)))
-          .get();
-
-      if (linkedAdjustments.isNotEmpty) {
-        return false;
-      }
-
-      // Protect monthly credit card billing history.
-      final linkedCreditCardDueDates =
-          await (select(creditCardDueDates)
-                ..where(
-                  (item) => item.accountId.equals(accountId),
-                ))
-              .get();
-
-      if (linkedCreditCardDueDates.isNotEmpty) {
-        return false;
-      }
-
-      await (delete(accounts)
-            ..where((a) => a.id.equals(accountId)))
-          .go();
-
-      return true;
-    });
-  }
-
+  // =====================================
   // CATEGORIES
+  // =====================================
+
   Stream<List<Category>> watchCategories({
     required String type,
   }) {
@@ -534,7 +667,10 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  // =====================================
   // STORES
+  // =====================================
+
   Stream<List<Store>> watchStores() {
     return (select(stores)
           ..orderBy([
@@ -567,9 +703,7 @@ class AppDatabase extends _$AppDatabase {
             ..where((s) => s.id.equals(storeId)))
           .getSingleOrNull();
 
-      if (store == null) {
-        return null;
-      }
+      if (store == null) return null;
 
       await (delete(stores)
             ..where((s) => s.id.equals(storeId)))
@@ -579,7 +713,10 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  // =====================================
   // TRANSACTIONS
+  // =====================================
+
   Stream<List<Transaction>> watchTransactions() {
     return (select(transactions)
           ..orderBy([
@@ -597,12 +734,34 @@ class AppDatabase extends _$AppDatabase {
     int? categoryId,
     String? note,
   }) async {
+    if (amountPaisa <= 0) {
+      throw ArgumentError('Amount must be greater than zero.');
+    }
+
+    if (type != 'income' && type != 'expense') {
+      throw ArgumentError('Invalid transaction type.');
+    }
+
     return transaction(() async {
       if (type == 'expense') {
         await _checkAccountBalance(
           accountId: accountId,
           outgoingAmountPaisa: amountPaisa,
         );
+      } else {
+        final account = await (select(accounts)
+              ..where((a) => a.id.equals(accountId)))
+            .getSingleOrNull();
+
+        if (account == null) {
+          throw StateError('Account not found.');
+        }
+
+        if (account.accountType == 'creditCard') {
+          throw StateError(
+            'Use the credit-card purchase or refund operation.',
+          );
+        }
       }
 
       return into(transactions).insert(
@@ -620,7 +779,103 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  // ADD PURCHASE WITH PARTIAL OR FULL DUE
+  // =====================================
+  // CREDIT CARD PURCHASE
+  // =====================================
+
+  Future<int> addCreditCardPurchase({
+    required int accountId,
+    required String title,
+    required int amountPaisa,
+    required DateTime date,
+    int? categoryId,
+    String? note,
+  }) async {
+    if (title.trim().isEmpty || amountPaisa <= 0) {
+      throw ArgumentError(
+        'Enter a valid purchase title and amount.',
+      );
+    }
+
+    return transaction(() async {
+      final account = await (select(accounts)
+            ..where((a) => a.id.equals(accountId)))
+          .getSingleOrNull();
+
+      if (account == null ||
+          account.accountType != 'creditCard') {
+        throw StateError(
+          'Please select a valid credit card.',
+        );
+      }
+
+      await _checkCreditCardLimit(
+        accountId: accountId,
+        additionalDebtPaisa: amountPaisa,
+      );
+
+      return into(transactions).insert(
+        TransactionsCompanion.insert(
+          accountId: accountId,
+          categoryId: Value(categoryId),
+          title: title.trim(),
+          amountPaisa: amountPaisa,
+          paidAmountPaisa: const Value(0),
+          type: 'expense',
+          date: date,
+          note: Value(note),
+        ),
+      );
+    });
+  }
+
+  // =====================================
+  // CREDIT CARD REFUND
+  // =====================================
+
+  Future<int> addCreditCardRefund({
+    required int accountId,
+    required String title,
+    required int amountPaisa,
+    required DateTime date,
+    int? categoryId,
+    String? note,
+  }) async {
+    if (title.trim().isEmpty || amountPaisa <= 0) {
+      throw ArgumentError(
+        'Enter a valid refund title and amount.',
+      );
+    }
+
+    return transaction(() async {
+      final account = await (select(accounts)
+            ..where((a) => a.id.equals(accountId)))
+          .getSingleOrNull();
+
+      if (account == null ||
+          account.accountType != 'creditCard') {
+        throw StateError('Please select a valid credit card.');
+      }
+
+      return into(transactions).insert(
+        TransactionsCompanion.insert(
+          accountId: accountId,
+          categoryId: Value(categoryId),
+          title: title.trim(),
+          amountPaisa: amountPaisa,
+          paidAmountPaisa: const Value(0),
+          type: 'income',
+          date: date,
+          note: Value(note),
+        ),
+      );
+    });
+  }
+
+  // =====================================
+  // PURCHASE WITH PARTIAL OR FULL DUE
+  // =====================================
+
   Future<int> addPurchaseWithDue({
     required int accountId,
     required String title,
@@ -639,6 +894,17 @@ class AppDatabase extends _$AppDatabase {
     }
 
     return transaction(() async {
+      final account = await (select(accounts)
+            ..where((a) => a.id.equals(accountId)))
+          .getSingleOrNull();
+
+      if (account == null ||
+          account.accountType != 'regular') {
+        throw StateError(
+          'Store purchases with due must use a regular account.',
+        );
+      }
+
       if (paidAmountPaisa > 0) {
         await _checkAccountBalance(
           accountId: accountId,
@@ -674,9 +940,24 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  // DELETE TRANSACTION AND RELATED DUE RECORDS
+  // DELETE TRANSACTION AND RELATED DUE RECORDS.
   Future<void> deleteTransaction(int transactionId) async {
     await transaction(() async {
+      final item = await (select(transactions)
+            ..where((t) => t.id.equals(transactionId)))
+          .getSingleOrNull();
+
+      if (item == null) return;
+
+      // Automatically linked cash advance charges must not
+      // be deleted independently of their original transfer.
+      if (item.relatedTransferId != null) {
+        throw StateError(
+          'This charge belongs to a cash advance transfer. '
+          'Delete the related transfer instead.',
+        );
+      }
+
       final relatedDues = await (select(dues)
             ..where((d) => d.transactionId.equals(transactionId)))
           .get();
@@ -697,7 +978,10 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  // =====================================
   // TRANSFERS
+  // =====================================
+
   Stream<List<Transfer>> watchTransfers() {
     return (select(transfers)
           ..orderBy([
@@ -737,8 +1021,11 @@ class AppDatabase extends _$AppDatabase {
                 ..where((a) => a.id.equals(toAccountId)))
               .getSingleOrNull();
 
-      if (destinationAccount == null) {
-        throw StateError('Destination account not found.');
+      if (destinationAccount == null ||
+          destinationAccount.accountType != 'regular') {
+        throw StateError(
+          'Regular transfers must use regular accounts.',
+        );
       }
 
       return into(transfers).insert(
@@ -753,7 +1040,194 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  // =====================================
+  // CREDIT CARD CASH ADVANCE
+  // =====================================
+
+  Future<int> addCreditCardCashAdvance({
+    required int cardAccountId,
+    required int destinationAccountId,
+    required int amountPaisa,
+    required int cashAdvanceFeePaisa,
+    required int interestPaisa,
+    required DateTime date,
+    String? note,
+  }) async {
+    if (amountPaisa <= 0 ||
+        cashAdvanceFeePaisa < 0 ||
+        interestPaisa < 0) {
+      throw ArgumentError(
+        'Invalid cash advance amounts.',
+      );
+    }
+
+    if (cardAccountId == destinationAccountId) {
+      throw ArgumentError(
+        'Source and destination accounts must be different.',
+      );
+    }
+
+    return transaction(() async {
+      final card = await (select(accounts)
+            ..where((a) => a.id.equals(cardAccountId)))
+          .getSingleOrNull();
+
+      final destination = await (select(accounts)
+            ..where((a) => a.id.equals(destinationAccountId)))
+          .getSingleOrNull();
+
+      if (card == null ||
+          card.accountType != 'creditCard') {
+        throw StateError('Invalid credit card.');
+      }
+
+      if (destination == null ||
+          destination.accountType != 'regular') {
+        throw StateError(
+          'Select a regular Cash, bKash, or Bank account.',
+        );
+      }
+
+      final totalCardDebt = amountPaisa +
+          cashAdvanceFeePaisa +
+          interestPaisa;
+
+      await _checkCreditCardLimit(
+        accountId: cardAccountId,
+        additionalDebtPaisa: totalCardDebt,
+      );
+
+      // Validate the destination account exists and is regular.
+      // The transfer itself increases its balance.
+      final transferId = await into(transfers).insert(
+        TransfersCompanion.insert(
+          fromAccountId: cardAccountId,
+          toAccountId: destinationAccountId,
+          transferType: const Value('cashAdvance'),
+          amountPaisa: amountPaisa,
+          cashAdvanceFeePaisa: Value(cashAdvanceFeePaisa),
+          interestPaisa: Value(interestPaisa),
+          date: date,
+          note: Value(note),
+        ),
+      );
+
+      if (cashAdvanceFeePaisa > 0) {
+        await into(transactions).insert(
+          TransactionsCompanion.insert(
+            accountId: cardAccountId,
+            title: 'Cash Advance Fee',
+            amountPaisa: cashAdvanceFeePaisa,
+            paidAmountPaisa: const Value(0),
+            type: 'expense',
+            date: date,
+            note: Value(
+              'Cash advance transfer #$transferId',
+            ),
+            relatedTransferId: Value(transferId),
+          ),
+        );
+      }
+
+      if (interestPaisa > 0) {
+        await into(transactions).insert(
+          TransactionsCompanion.insert(
+            accountId: cardAccountId,
+            title: 'Cash Advance Interest',
+            amountPaisa: interestPaisa,
+            paidAmountPaisa: const Value(0),
+            type: 'expense',
+            date: date,
+            note: Value(
+              'Cash advance transfer #$transferId',
+            ),
+            relatedTransferId: Value(transferId),
+          ),
+        );
+      }
+
+      return transferId;
+    });
+  }
+
+  // =====================================
+  // CREDIT CARD BILL PAYMENT
+  // =====================================
+
+  Future<int> addCreditCardBillPayment({
+    required int sourceAccountId,
+    required int cardAccountId,
+    required int amountPaisa,
+    required DateTime date,
+    String? note,
+  }) async {
+    if (amountPaisa <= 0) {
+      throw ArgumentError(
+        'Bill payment must be greater than zero.',
+      );
+    }
+
+    if (sourceAccountId == cardAccountId) {
+      throw ArgumentError(
+        'Select two different accounts.',
+      );
+    }
+
+    return transaction(() async {
+      final card = await (select(accounts)
+            ..where((a) => a.id.equals(cardAccountId)))
+          .getSingleOrNull();
+
+      final source = await (select(accounts)
+            ..where((a) => a.id.equals(sourceAccountId)))
+          .getSingleOrNull();
+
+      if (card == null ||
+          card.accountType != 'creditCard') {
+        throw StateError('Invalid credit card.');
+      }
+
+      if (source == null ||
+          source.accountType != 'regular') {
+        throw StateError(
+          'Select a regular account for bill payment.',
+        );
+      }
+
+      final outstanding =
+          await getCreditCardOutstanding(cardAccountId);
+
+      if (outstanding <= 0 || amountPaisa > outstanding) {
+        throw StateError(
+          'Payment exceeds the outstanding card balance. '
+          'Outstanding: ${outstanding / 100} Tk.',
+        );
+      }
+
+      // Check Cash, bKash, or Bank balance.
+      await _checkAccountBalance(
+        accountId: sourceAccountId,
+        outgoingAmountPaisa: amountPaisa,
+      );
+
+      // This transfer reduces the regular account balance
+      // and reduces credit-card outstanding.
+      return into(transfers).insert(
+        TransfersCompanion.insert(
+          fromAccountId: sourceAccountId,
+          toAccountId: cardAccountId,
+          transferType: const Value('cardBillPayment'),
+          amountPaisa: amountPaisa,
+          date: date,
+          note: Value(note),
+        ),
+      );
+    });
+  }
+
+  // =====================================
   // BORROW & LEND
+  // =====================================
 
   Stream<List<BorrowLend>> watchBorrowLends() {
     return (select(borrowLends)
@@ -786,14 +1260,6 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
-  // ADD BORROW OR LEND
-  //
-  // affectsAccountBalance = true:
-  // Money moves today and changes the account balance.
-  //
-  // affectsAccountBalance = false:
-  // Existing old debt. Records the outstanding amount
-  // without changing the account balance.
   Future<int> addBorrowLend({
     required String type,
     required String personName,
@@ -808,7 +1274,9 @@ class AppDatabase extends _$AppDatabase {
     }
 
     if (personName.trim().isEmpty || amountPaisa <= 0) {
-      throw ArgumentError('Invalid borrow/lend information.');
+      throw ArgumentError(
+        'Invalid borrow/lend information.',
+      );
     }
 
     return transaction(() async {
@@ -816,11 +1284,13 @@ class AppDatabase extends _$AppDatabase {
             ..where((a) => a.id.equals(accountId)))
           .getSingleOrNull();
 
-      if (account == null) {
-        throw StateError('Account not found.');
+      if (account == null ||
+          account.accountType != 'regular') {
+        throw StateError(
+          'Borrow and lend records must use regular accounts.',
+        );
       }
 
-      // Only new lending transactions check available balance.
       if (type == 'lend' && affectsAccountBalance) {
         await _checkAccountBalance(
           accountId: accountId,
@@ -842,10 +1312,6 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  // CALCULATE OUTSTANDING BORROW OR LEND
-  //
-  // Every repayment reduces the outstanding amount,
-  // whether the original record was New or Existing.
   Future<int> getOutstandingBorrowLend(
     int borrowLendId,
   ) async {
@@ -872,9 +1338,6 @@ class AppDatabase extends _$AppDatabase {
     return record.amountPaisa - totalPaid;
   }
 
-  // ADD REPAYMENT
-  //
-  // Every repayment changes the selected account balance.
   Future<void> addBorrowLendPayment({
     required int borrowLendId,
     required int accountId,
@@ -883,7 +1346,9 @@ class AppDatabase extends _$AppDatabase {
     String? note,
   }) async {
     if (amountPaisa <= 0) {
-      throw ArgumentError('Payment must be greater than zero.');
+      throw ArgumentError(
+        'Payment must be greater than zero.',
+      );
     }
 
     await transaction(() async {
@@ -908,11 +1373,13 @@ class AppDatabase extends _$AppDatabase {
             ..where((a) => a.id.equals(accountId)))
           .getSingleOrNull();
 
-      if (account == null) {
-        throw StateError('Account not found.');
+      if (account == null ||
+          account.accountType != 'regular') {
+        throw StateError(
+          'Repayments must use a regular account.',
+        );
       }
 
-      // Repaying borrowed money is an outgoing payment.
       if (record.type == 'borrow') {
         await _checkAccountBalance(
           accountId: accountId,
@@ -932,10 +1399,6 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  // DELETE COMPLETED BORROW & LEND RECORDS.
-  //
-  // Preserve the current balance of every affected account
-  // before deleting the original record and its repayments.
   Future<bool> deleteCompletedBorrowLend(
     int borrowLendId,
   ) async {
@@ -944,9 +1407,7 @@ class AppDatabase extends _$AppDatabase {
             ..where((item) => item.id.equals(borrowLendId)))
           .getSingleOrNull();
 
-      if (record == null) {
-        return false;
-      }
+      if (record == null) return false;
 
       final payments = await (select(borrowLendPayments)
             ..where(
@@ -960,9 +1421,7 @@ class AppDatabase extends _$AppDatabase {
         (total, payment) => total + payment.amountPaisa,
       );
 
-      if (totalPaid != record.amountPaisa) {
-        return false;
-      }
+      if (totalPaid != record.amountPaisa) return false;
 
       final adjustments = <int, int>{};
 
@@ -971,8 +1430,6 @@ class AppDatabase extends _$AppDatabase {
             (adjustments[accountId] ?? 0) + amount;
       }
 
-      // Reverse the original amount only if it changed
-      // the account balance when the record was created.
       if (record.affectsAccountBalance) {
         if (record.type == 'borrow') {
           addAdjustment(
@@ -985,15 +1442,17 @@ class AppDatabase extends _$AppDatabase {
             -record.amountPaisa,
           );
         } else {
-          throw StateError('Invalid borrow/lend record type.');
+          throw StateError(
+            'Invalid borrow/lend record type.',
+          );
         }
       } else if (record.type != 'borrow' &&
           record.type != 'lend') {
-        throw StateError('Invalid borrow/lend record type.');
+        throw StateError(
+          'Invalid borrow/lend record type.',
+        );
       }
 
-      // All repayments affect account balances.
-      // Reverse their effects before deleting them.
       for (final payment in payments) {
         if (record.type == 'borrow') {
           addAdjustment(
@@ -1016,7 +1475,9 @@ class AppDatabase extends _$AppDatabase {
             .getSingleOrNull();
 
         if (account == null) {
-          throw StateError('An affected account was not found.');
+          throw StateError(
+            'An affected account was not found.',
+          );
         }
 
         await (update(accounts)
@@ -1045,7 +1506,10 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  // =====================================
   // DUES
+  // =====================================
+
   Stream<List<Due>> watchDues() {
     return (select(dues)
           ..orderBy([
@@ -1054,7 +1518,6 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
-  // CALCULATE OUTSTANDING AMOUNT FOR A DUE
   Future<int> getOutstandingDue(int dueId) async {
     final due = await (select(dues)
           ..where((d) => d.id.equals(dueId)))
@@ -1086,7 +1549,10 @@ class AppDatabase extends _$AppDatabase {
         totalPayments;
   }
 
+  // =====================================
   // DUE PAYMENTS
+  // =====================================
+
   Stream<List<DuePayment>> watchDuePayments(int dueId) {
     return (select(duePayments)
           ..where((payment) => payment.dueId.equals(dueId))
@@ -1104,7 +1570,6 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
-  // ADD PAYMENT TOWARDS AN INDIVIDUAL PURCHASE
   Future<void> addDuePayment({
     required int dueId,
     required int accountId,
@@ -1113,7 +1578,9 @@ class AppDatabase extends _$AppDatabase {
     String? note,
   }) async {
     if (amountPaisa <= 0) {
-      throw ArgumentError('Payment must be greater than zero.');
+      throw ArgumentError(
+        'Payment must be greater than zero.',
+      );
     }
 
     await transaction(() async {
@@ -1169,7 +1636,6 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  // PAY AN ENTIRE STORE
   Future<Map<int, int>> addStoreDuePayment({
     required String storeName,
     required int accountId,
@@ -1179,7 +1645,9 @@ class AppDatabase extends _$AppDatabase {
     Map<int, int>? allocations,
   }) async {
     if (storeName.trim().isEmpty || amountPaisa <= 0) {
-      throw ArgumentError('Invalid store payment information.');
+      throw ArgumentError(
+        'Invalid store payment information.',
+      );
     }
 
     return transaction(() async {
@@ -1199,9 +1667,7 @@ class AppDatabase extends _$AppDatabase {
               ..where((t) => t.id.equals(due.transactionId)))
             .getSingleOrNull();
 
-        if (purchase == null) {
-          continue;
-        }
+        if (purchase == null) continue;
 
         final previousPayments = await (select(duePayments)
               ..where((payment) => payment.dueId.equals(due.id)))
@@ -1227,14 +1693,11 @@ class AppDatabase extends _$AppDatabase {
         }
       }
 
-      // Oldest purchase first.
       balances.sort((a, b) {
         final dateComparison =
             a.purchaseDate.compareTo(b.purchaseDate);
 
-        if (dateComparison != 0) {
-          return dateComparison;
-        }
+        if (dateComparison != 0) return dateComparison;
 
         return a.dueId.compareTo(b.dueId);
       });
@@ -1253,7 +1716,6 @@ class AppDatabase extends _$AppDatabase {
       final result = <int, int>{};
 
       if (allocations == null) {
-        // AUTOMATIC OLDEST-FIRST ALLOCATION
         var remaining = amountPaisa;
 
         for (final item in balances) {
@@ -1267,7 +1729,6 @@ class AppDatabase extends _$AppDatabase {
           remaining -= payment;
         }
       } else {
-        // MANUAL ALLOCATION
         final validDueIds =
             balances.map((item) => item.dueId).toSet();
 
@@ -1311,7 +1772,6 @@ class AppDatabase extends _$AppDatabase {
         }
       }
 
-      // SAVE EACH PURCHASE PAYMENT SEPARATELY.
       for (final entry in result.entries) {
         await into(duePayments).insert(
           DuePaymentsCompanion.insert(
@@ -1329,7 +1789,10 @@ class AppDatabase extends _$AppDatabase {
   }
 }
 
+// =====================================
 // STORE DUE BALANCE HELPER
+// =====================================
+
 class _StoreDueBalance {
   final int dueId;
   final DateTime purchaseDate;
@@ -1342,7 +1805,10 @@ class _StoreDueBalance {
   });
 }
 
+// =====================================
 // DATABASE CONNECTION
+// =====================================
+
 LazyDatabase _openConnection(String databasePath) {
   return LazyDatabase(() async {
     final file = File(databasePath);
