@@ -1,5 +1,5 @@
 
- // ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 
@@ -19,7 +19,9 @@ class AccountsPage extends StatelessWidget {
   static const Color accent = Color(0xFFFFB900);
   static const Color darkText = Color(0xFF414331);
 
-  // ADD ACCOUNT
+  // =====================================
+  // ADD REGULAR ACCOUNT
+  // =====================================
 
   Future<void> addAccount(BuildContext context) async {
     final nameController = TextEditingController();
@@ -63,14 +65,10 @@ class AccountsPage extends StatelessWidget {
                   balanceController.text.trim(),
                 );
 
-                if (name.isEmpty ||
-                    balance == null ||
-                    balance < 0) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                if (name.isEmpty || balance == null || balance < 0) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
                     const SnackBar(
-                      content: Text(
-                        'Enter a valid name and balance.',
-                      ),
+                      content: Text('Enter a valid name and balance.'),
                     ),
                   );
                   return;
@@ -88,8 +86,8 @@ class AccountsPage extends StatelessWidget {
                 } catch (e) {
                   if (dialogContext.mounted) {
                     ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(
-                        content: Text('Could not save account.'),
+                      SnackBar(
+                        content: Text('Could not save account: $e'),
                       ),
                     );
                   }
@@ -106,7 +104,210 @@ class AccountsPage extends StatelessWidget {
     }
   }
 
-  // CONFIRM AND DELETE ACCOUNT
+  // =====================================
+  // ADD CREDIT CARD
+  // =====================================
+
+  Future<void> addCreditCard(BuildContext context) async {
+    final nameController = TextEditingController();
+    final bankController = TextEditingController();
+    final limitController = TextEditingController();
+    final outstandingController = TextEditingController();
+
+    try {
+      await showDialog(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Add Credit Card'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Card name',
+                    hintText: 'e.g. Visa Credit Card',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: bankController,
+                  decoration: const InputDecoration(
+                    labelText: 'Issuing bank',
+                    hintText: 'e.g. BRAC Bank',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: limitController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Credit limit (taka)',
+                    hintText: 'e.g. 100000',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: outstandingController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Current outstanding (taka)',
+                    hintText: 'e.g. 15000',
+                    helperText: 'Enter 0 if the card has no existing debt.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final name = nameController.text.trim();
+                final bank = bankController.text.trim();
+                final limit = int.tryParse(limitController.text.trim());
+                final outstanding = int.tryParse(
+                  outstandingController.text.trim().isEmpty
+                      ? '0'
+                      : outstandingController.text.trim(),
+                );
+
+                if (name.isEmpty ||
+                    bank.isEmpty ||
+                    limit == null ||
+                    limit <= 0 ||
+                    outstanding == null ||
+                    outstanding < 0 ||
+                    outstanding > limit) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Enter valid card details. Outstanding '
+                        'cannot exceed the credit limit.',
+                      ),
+                    ),
+                  );
+                  return;
+                }
+
+                try {
+                  await database.addAccount(
+                    name: name,
+                    accountType: 'creditCard',
+                    bankName: bank,
+                    creditLimitPaisa: limit * 100,
+                    openingBalancePaisa: outstanding * 100,
+                  );
+
+                  if (dialogContext.mounted) {
+                    Navigator.pop(dialogContext);
+                  }
+                } catch (e) {
+                  if (dialogContext.mounted) {
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      SnackBar(
+                        content: Text('Could not save credit card: $e'),
+                      ),
+                    );
+                  }
+                }
+              },
+              child: const Text('Save Card'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      nameController.dispose();
+      bankController.dispose();
+      limitController.dispose();
+      outstandingController.dispose();
+    }
+  }
+
+  // =====================================
+  // ADD MENU
+  // =====================================
+
+  Future<void> showAddOptions(BuildContext context) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(22),
+        ),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 18,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Add New',
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
+                  color: darkText,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: primary,
+                  child: Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: Colors.white,
+                  ),
+                ),
+                title: const Text('Regular Account'),
+                subtitle: const Text('Cash, bKash, Bank, etc.'),
+                onTap: () => Navigator.pop(
+                  sheetContext,
+                  'regular',
+                ),
+              ),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFF536D9B),
+                  child: Icon(
+                    Icons.credit_card,
+                    color: Colors.white,
+                  ),
+                ),
+                title: const Text('Credit Card'),
+                subtitle: const Text('Add a card from any bank.'),
+                onTap: () => Navigator.pop(
+                  sheetContext,
+                  'creditCard',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (!context.mounted) return;
+
+    if (choice == 'regular') {
+      await addAccount(context);
+    } else if (choice == 'creditCard') {
+      await addCreditCard(context);
+    }
+  }
+
+  // =====================================
+  // CONFIRM AND DELETE REGULAR ACCOUNT
+  // =====================================
 
   Future<bool> confirmDelete(
     BuildContext context,
@@ -124,9 +325,7 @@ class AccountsPage extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext, false);
-            },
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           FilledButton(
@@ -134,26 +333,20 @@ class AccountsPage extends StatelessWidget {
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
             ),
-            onPressed: () {
-              Navigator.pop(dialogContext, true);
-            },
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Delete'),
           ),
         ],
       ),
     );
 
-    if (confirmed != true) {
-      return false;
-    }
+    if (confirmed != true) return false;
 
     try {
       final deleted =
           await database.deleteAccountIfUnused(account.id);
 
-      if (!context.mounted) {
-        return deleted;
-      }
+      if (!context.mounted) return deleted;
 
       if (!deleted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -189,7 +382,9 @@ class AccountsPage extends StatelessWidget {
     }
   }
 
-  // ACCOUNT BALANCE
+  // =====================================
+  // REGULAR ACCOUNT BALANCE
+  // =====================================
 
   int accountBalance(
     Account account,
@@ -238,11 +433,6 @@ class AccountsPage extends StatelessWidget {
       (total, transfer) => total + transfer.amountPaisa,
     );
 
-    // ONLY NEW BORROWING AND LENDING RECORDS
-    // AFFECT THE ACCOUNT BALANCE.
-    //
-    // Existing (Old debt) records are excluded.
-
     final borrowedAmount = borrowLends
         .where(
           (item) =>
@@ -267,9 +457,6 @@ class AccountsPage extends StatelessWidget {
       (total, item) => total + item.amountPaisa,
     );
 
-    // ALL REPAYMENTS MADE FOR BORROWED MONEY
-    // ALWAYS AFFECT THE ACCOUNT BALANCE.
-
     final borrowedRepayments = borrowLendPayments
         .where((payment) => payment.accountId == account.id)
         .where((payment) {
@@ -284,9 +471,6 @@ class AccountsPage extends StatelessWidget {
       (total, payment) => total + payment.amountPaisa,
     );
 
-    // ALL REPAYMENTS RECEIVED FOR LENT MONEY
-    // ALWAYS AFFECT THE ACCOUNT BALANCE.
-
     final lentRepayments = borrowLendPayments
         .where((payment) => payment.accountId == account.id)
         .where((payment) {
@@ -300,8 +484,6 @@ class AccountsPage extends StatelessWidget {
       0,
       (total, payment) => total + payment.amountPaisa,
     );
-
-    // ACCOUNT BALANCE ADJUSTMENTS
 
     final totalAdjustments = accountAdjustments
         .where((item) => item.accountId == account.id)
@@ -321,7 +503,9 @@ class AccountsPage extends StatelessWidget {
         totalAdjustments;
   }
 
+  // =====================================
   // ACCOUNT ICON
+  // =====================================
 
   IconData accountIcon(String name) {
     final value = name.toLowerCase();
@@ -341,7 +525,9 @@ class AccountsPage extends StatelessWidget {
     return Icons.wallet_outlined;
   }
 
+  // =====================================
   // ACCOUNT COLOR
+  // =====================================
 
   Color accountColor(String name) {
     final value = name.toLowerCase();
@@ -365,7 +551,9 @@ class AccountsPage extends StatelessWidget {
     return primary;
   }
 
+  // =====================================
   // ACCOUNT ACTION MENU
+  // =====================================
 
   Widget accountActionMenu(
     BuildContext context,
@@ -430,6 +618,283 @@ class AccountsPage extends StatelessWidget {
     );
   }
 
+  // =====================================
+  // CREDIT CARD ITEM
+  // =====================================
+
+  Widget creditCardItem(Account card) {
+    return FutureBuilder<int>(
+      future: database.getCreditCardOutstanding(card.id),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Card(
+            margin: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 6,
+            ),
+            child: ListTile(
+              leading: const Icon(
+                Icons.credit_card,
+                color: primary,
+              ),
+              title: Text(card.name),
+              subtitle: const Text(
+                'Could not load card balance.',
+              ),
+            ),
+          );
+        }
+
+        if (!snapshot.hasData) {
+          return Card(
+            margin: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 6,
+            ),
+            child: const Padding(
+              padding: EdgeInsets.all(18),
+              child: Center(
+                child: CircularProgressIndicator(),
+              ),
+            ),
+          );
+        }
+
+        final outstanding = snapshot.data!;
+        final available = card.creditLimitPaisa - outstanding;
+
+        final usedPercentage = card.creditLimitPaisa > 0
+            ? (outstanding / card.creditLimitPaisa)
+                .clamp(0.0, 1.0)
+                .toDouble()
+            : 0.0;
+
+        return Card(
+          color: Colors.white,
+          elevation: 2,
+          margin: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 7,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(17),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE9EFF8),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.credit_card,
+                        color: Color(0xFF536D9B),
+                        size: 27,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            card.name,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                              color: darkText,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            card.bankName ?? 'Credit Card',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.verified_user_outlined,
+                      color: primary,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'Outstanding Balance',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.black54,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  formatMoney(outstanding),
+                  style: const TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.w700,
+                    color: darkText,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: usedPercentage,
+                    minHeight: 8,
+                    backgroundColor: const Color(0xFFE8EAE5),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _CardAmountInfo(
+                        label: 'Available Credit',
+                        amount: formatMoney(available),
+                        amountColor: available < 0
+                            ? Colors.red
+                            : primary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _CardAmountInfo(
+                        label: 'Credit Limit',
+                        amount: formatMoney(card.creditLimitPaisa),
+                        amountColor: darkText,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // =====================================
+  // REGULAR ACCOUNT CARD
+  // =====================================
+
+  Widget regularAccountItem(
+    BuildContext context,
+    Account account,
+    int balance,
+  ) {
+    final color = accountColor(account.name);
+
+    return Dismissible(
+      key: ValueKey(account.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        margin: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 6,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.red,
+          borderRadius: BorderRadius.circular(17),
+        ),
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 24),
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.delete_outline,
+              color: Colors.white,
+              size: 30,
+            ),
+            SizedBox(height: 4),
+            Text(
+              'Delete',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+      confirmDismiss: (_) async {
+        return confirmDelete(context, account);
+      },
+      onDismissed: (_) {},
+      child: Card(
+        color: Colors.white,
+        elevation: 2,
+        margin: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 6,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(17),
+        ),
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 15,
+            vertical: 8,
+          ),
+          leading: CircleAvatar(
+            radius: 23,
+            backgroundColor: color,
+            child: Icon(
+              accountIcon(account.name),
+              color: Colors.white,
+              size: 24,
+            ),
+          ),
+          title: Text(
+            account.name,
+            style: const TextStyle(
+              fontSize: 18,
+              color: Colors.black,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                formatMoney(balance),
+                style: const TextStyle(
+                  fontSize: 17,
+                  color: darkText,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              accountActionMenu(
+                context,
+                account,
+                balance,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // =====================================
+  // MAIN PAGE
+  // =====================================
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -439,9 +904,7 @@ class AccountsPage extends StatelessWidget {
         builder: (context, accountSnapshot) {
           if (accountSnapshot.hasError) {
             return Center(
-              child: Text(
-                'Error: ${accountSnapshot.error}',
-              ),
+              child: Text('Error: ${accountSnapshot.error}'),
             );
           }
 
@@ -451,16 +914,16 @@ class AccountsPage extends StatelessWidget {
             );
           }
 
-          final accounts = accountSnapshot.data!;
+          final regularAccounts = accountSnapshot.data!
+              .where((account) => account.accountType == 'regular')
+              .toList();
 
           return StreamBuilder<List<Transaction>>(
             stream: database.watchTransactions(),
             builder: (context, transactionSnapshot) {
               if (transactionSnapshot.hasError) {
                 return Center(
-                  child: Text(
-                    'Error: ${transactionSnapshot.error}',
-                  ),
+                  child: Text('Error: ${transactionSnapshot.error}'),
                 );
               }
 
@@ -477,9 +940,7 @@ class AccountsPage extends StatelessWidget {
                 builder: (context, paymentSnapshot) {
                   if (paymentSnapshot.hasError) {
                     return Center(
-                      child: Text(
-                        'Error: ${paymentSnapshot.error}',
-                      ),
+                      child: Text('Error: ${paymentSnapshot.error}'),
                     );
                   }
 
@@ -496,9 +957,7 @@ class AccountsPage extends StatelessWidget {
                     builder: (context, transferSnapshot) {
                       if (transferSnapshot.hasError) {
                         return Center(
-                          child: Text(
-                            'Error: ${transferSnapshot.error}',
-                          ),
+                          child: Text('Error: ${transferSnapshot.error}'),
                         );
                       }
 
@@ -531,8 +990,7 @@ class AccountsPage extends StatelessWidget {
                               borrowLendSnapshot.data!;
 
                           return StreamBuilder<List<BorrowLendPayment>>(
-                            stream: database
-                                .watchAllBorrowLendPayments(),
+                            stream: database.watchAllBorrowLendPayments(),
                             builder: (context, borrowPaymentSnapshot) {
                               if (borrowPaymentSnapshot.hasError) {
                                 return Center(
@@ -553,12 +1011,8 @@ class AccountsPage extends StatelessWidget {
 
                               return StreamBuilder<
                                   List<AccountAdjustment>>(
-                                stream: database
-                                    .watchAllAccountAdjustments(),
-                                builder: (
-                                  context,
-                                  adjustmentSnapshot,
-                                ) {
+                                stream: database.watchAllAccountAdjustments(),
+                                builder: (context, adjustmentSnapshot) {
                                   if (adjustmentSnapshot.hasError) {
                                     return Center(
                                       child: Text(
@@ -576,19 +1030,21 @@ class AccountsPage extends StatelessWidget {
                                   final accountAdjustments =
                                       adjustmentSnapshot.data!;
 
-                                  final totalBalance = accounts.fold<int>(
+                                  final totalBalance =
+                                      regularAccounts.fold<int>(
                                     0,
-                                    (total, account) =>
-                                        total +
-                                        accountBalance(
-                                          account,
-                                          transactions,
-                                          duePayments,
-                                          transfers,
-                                          borrowLends,
-                                          borrowLendPayments,
-                                          accountAdjustments,
-                                        ),
+                                    (total, account) {
+                                      return total +
+                                          accountBalance(
+                                            account,
+                                            transactions,
+                                            duePayments,
+                                            transfers,
+                                            borrowLends,
+                                            borrowLendPayments,
+                                            accountAdjustments,
+                                          );
+                                    },
                                   );
 
                                   return ListView(
@@ -599,16 +1055,14 @@ class AccountsPage extends StatelessWidget {
                                     children: [
                                       const Center(
                                         child: Text(
-                                          'Total:',
+                                          'My Accounts Total:',
                                           style: TextStyle(
                                             fontSize: 22,
                                             color: Colors.black54,
                                           ),
                                         ),
                                       ),
-
                                       const SizedBox(height: 4),
-
                                       Center(
                                         child: Text(
                                           formatMoney(totalBalance),
@@ -619,7 +1073,6 @@ class AccountsPage extends StatelessWidget {
                                           ),
                                         ),
                                       ),
-
                                       const SizedBox(height: 32),
 
                                       Row(
@@ -657,19 +1110,50 @@ class AccountsPage extends StatelessWidget {
                                         ],
                                       ),
 
-                                      const SizedBox(height: 24),
+                                      const SizedBox(height: 28),
 
-                                      if (accounts.isEmpty)
+                                      // REGULAR ACCOUNTS SECTION
+
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 18,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Expanded(
+                                              child: Text(
+                                                'My Accounts',
+                                                style: TextStyle(
+                                                  fontSize: 20,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: darkText,
+                                                ),
+                                              ),
+                                            ),
+                                            Text(
+                                              '${regularAccounts.length} accounts',
+                                              style: const TextStyle(
+                                                color: Colors.black54,
+                                                fontSize: 13,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+
+                                      const SizedBox(height: 10),
+
+                                      if (regularAccounts.isEmpty)
                                         const Padding(
-                                          padding: EdgeInsets.all(30),
+                                          padding: EdgeInsets.all(24),
                                           child: Center(
                                             child: Text(
-                                              'No accounts yet. Add your first account.',
+                                              'No regular accounts yet.',
                                             ),
                                           ),
                                         ),
 
-                                      ...accounts.map((account) {
+                                      ...regularAccounts.map((account) {
                                         final balance = accountBalance(
                                           account,
                                           transactions,
@@ -680,120 +1164,97 @@ class AccountsPage extends StatelessWidget {
                                           accountAdjustments,
                                         );
 
-                                        final color =
-                                            accountColor(account.name);
-
-                                        return Dismissible(
-                                          key: ValueKey(account.id),
-                                          direction:
-                                              DismissDirection.endToStart,
-                                          background: Container(
-                                            margin:
-                                                const EdgeInsets.symmetric(
-                                              horizontal: 16,
-                                              vertical: 6,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: Colors.red,
-                                              borderRadius:
-                                                  BorderRadius.circular(17),
-                                            ),
-                                            alignment:
-                                                Alignment.centerRight,
-                                            padding:
-                                                const EdgeInsets.only(
-                                              right: 24,
-                                            ),
-                                            child: const Column(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.center,
-                                              children: [
-                                                Icon(
-                                                  Icons.delete_outline,
-                                                  color: Colors.white,
-                                                  size: 30,
-                                                ),
-                                                SizedBox(height: 4),
-                                                Text(
-                                                  'Delete',
-                                                  style: TextStyle(
-                                                    color: Colors.white,
-                                                    fontWeight:
-                                                        FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          confirmDismiss: (_) async {
-                                            return confirmDelete(
-                                              context,
-                                              account,
-                                            );
-                                          },
-                                          onDismissed: (_) {},
-                                          child: Card(
-                                            color: Colors.white,
-                                            elevation: 2,
-                                            margin:
-                                                const EdgeInsets.symmetric(
-                                              horizontal: 16,
-                                              vertical: 6,
-                                            ),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(17),
-                                            ),
-                                            child: ListTile(
-                                              contentPadding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 15,
-                                                vertical: 8,
-                                              ),
-                                              leading: CircleAvatar(
-                                                radius: 23,
-                                                backgroundColor: color,
-                                                child: Icon(
-                                                  accountIcon(account.name),
-                                                  color: Colors.white,
-                                                  size: 24,
-                                                ),
-                                              ),
-                                              title: Text(
-                                                account.name,
-                                                style: const TextStyle(
-                                                  fontSize: 18,
-                                                  color: Colors.black,
-                                                  fontWeight:
-                                                      FontWeight.w500,
-                                                ),
-                                              ),
-                                              trailing: Row(
-                                                mainAxisSize:
-                                                    MainAxisSize.min,
-                                                children: [
-                                                  Text(
-                                                    formatMoney(balance),
-                                                    style: const TextStyle(
-                                                      fontSize: 17,
-                                                      color: darkText,
-                                                      fontWeight:
-                                                          FontWeight.w500,
-                                                    ),
-                                                  ),
-                                                  accountActionMenu(
-                                                    context,
-                                                    account,
-                                                    balance,
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
+                                        return regularAccountItem(
+                                          context,
+                                          account,
+                                          balance,
                                         );
                                       }),
+
+                                      const SizedBox(height: 28),
+
+                                      // CREDIT CARDS SECTION
+
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 18,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Expanded(
+                                              child: Text(
+                                                'Credit Cards',
+                                                style: TextStyle(
+                                                  fontSize: 20,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: darkText,
+                                                ),
+                                              ),
+                                            ),
+                                            StreamBuilder<List<Account>>(
+                                              stream: database.watchCreditCards(),
+                                              builder: (context, snapshot) {
+                                                final count =
+                                                    snapshot.data?.length ?? 0;
+
+                                                return Text(
+                                                  '$count cards',
+                                                  style: const TextStyle(
+                                                    color: Colors.black54,
+                                                    fontSize: 13,
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+
+                                      const SizedBox(height: 10),
+
+                                      StreamBuilder<List<Account>>(
+                                        stream: database.watchCreditCards(),
+                                        builder: (context, cardSnapshot) {
+                                          if (cardSnapshot.hasError) {
+                                            return Padding(
+                                              padding: const EdgeInsets.all(20),
+                                              child: Text(
+                                                'Could not load credit cards: '
+                                                '${cardSnapshot.error}',
+                                              ),
+                                            );
+                                          }
+
+                                          if (!cardSnapshot.hasData) {
+                                            return const Padding(
+                                              padding: EdgeInsets.all(20),
+                                              child: Center(
+                                                child:
+                                                    CircularProgressIndicator(),
+                                              ),
+                                            );
+                                          }
+
+                                          final cards = cardSnapshot.data!;
+
+                                          if (cards.isEmpty) {
+                                            return const Padding(
+                                              padding: EdgeInsets.all(24),
+                                              child: Center(
+                                                child: Text(
+                                                  'No credit cards added yet.',
+                                                ),
+                                              ),
+                                            );
+                                          }
+
+                                          return Column(
+                                            children: cards
+                                                .map(creditCardItem)
+                                                .toList(),
+                                          );
+                                        },
+                                      ),
                                     ],
                                   );
                                 },
@@ -810,27 +1271,70 @@ class AccountsPage extends StatelessWidget {
           );
         },
       ),
-
       floatingActionButton: FloatingActionButton(
         mini: false,
         shape: const CircleBorder(),
         backgroundColor: accent,
         foregroundColor: darkText,
         elevation: 5,
-        onPressed: () => addAccount(context),
+        onPressed: () => showAddOptions(context),
         child: const Icon(
           Icons.add,
           size: 32,
         ),
       ),
-
       floatingActionButtonLocation:
           FloatingActionButtonLocation.centerFloat,
     );
   }
 }
 
+// =====================================
+// CREDIT CARD AMOUNT INFORMATION
+// =====================================
+
+class _CardAmountInfo extends StatelessWidget {
+  final String label;
+  final String amount;
+  final Color amountColor;
+
+  const _CardAmountInfo({
+    required this.label,
+    required this.amount,
+    required this.amountColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            color: Colors.black54,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          amount,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: amountColor,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// =====================================
 // TRANSFER SHORTCUT WIDGET
+// =====================================
 
 class _Shortcut extends StatelessWidget {
   final IconData icon;
