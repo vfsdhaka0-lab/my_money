@@ -27,6 +27,7 @@ dependencies:
   # Local notifications
   flutter_local_notifications: ^21.0.0
   timezone: ^0.10.1
+  flutter_timezone: ^5.1.1  
 
   # PDF reports and sharing
   pdf: ^3.13.1
