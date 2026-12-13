@@ -763,6 +763,14 @@ class _FinancialCalendarPageState
         account.id: account.name,
     };
 
+    // Identify credit card accounts.
+    final creditCardAccountIds = accounts
+        .where(
+          (account) => account.accountType == 'creditCard',
+        )
+        .map((account) => account.id)
+        .toSet();
+
     final duesById = {
       for (final due in dues)
         due.id: due,
@@ -773,22 +781,29 @@ class _FinancialCalendarPageState
         item.id: item,
     };
 
-    // Regular income and expense transactions.
+    // Income and expense transactions.
     for (final item in transactions) {
       if (item.type != 'income' && item.type != 'expense') {
         continue;
       }
 
-      if (item.paidAmountPaisa <= 0) {
-        continue;
-      }
+      final isCreditCard =
+          creditCardAccountIds.contains(item.accountId);
+
+      // Credit card purchases and charges use their full amount.
+      // Regular account transactions use the amount actually paid.
+      final activityAmount = isCreditCard
+          ? item.amountPaisa
+          : item.paidAmountPaisa;
+
+      if (activityAmount <= 0) continue;
 
       activities.add(
         _CalendarActivity(
           title: item.title,
           subtitle:
               accountNames[item.accountId] ?? 'Unknown account',
-          amount: item.paidAmountPaisa,
+          amount: activityAmount,
           date: item.date,
           kind: item.type,
           note: item.note,
