@@ -626,8 +626,12 @@ class AppDatabase extends _$AppDatabase {
   Stream<List<Category>> watchCategories({
     required String type,
   }) {
+    final normalizedType = type.trim().toLowerCase();
+
     return (select(categories)
-          ..where((c) => c.type.equals(type))
+          ..where(
+            (c) => c.type.lower().equals(normalizedType),
+          )
           ..where((c) => c.isActive.equals(true))
           ..orderBy([
             (c) => OrderingTerm.asc(c.name),
@@ -645,10 +649,17 @@ class AppDatabase extends _$AppDatabase {
       throw ArgumentError('Category name cannot be empty.');
     }
 
+    final normalizedType = type.trim().toLowerCase();
+
+    if (normalizedType != 'income' &&
+        normalizedType != 'expense') {
+      throw ArgumentError('Invalid category type.');
+    }
+
     return into(categories).insert(
       CategoriesCompanion.insert(
         name: name.trim(),
-        type: type,
+        type: normalizedType,
         icon: Value(icon),
         color: Value(color),
       ),
@@ -1110,17 +1121,21 @@ class AppDatabase extends _$AppDatabase {
 
       // One automatic expense transaction for fee + interest.
       if (totalCharges > 0) {
-        final existingCategory = await (select(categories)
+        final existingCategories = await (select(categories)
               ..where(
                 (c) =>
-                    c.name.equals('Credit Card Charges') &
-                    c.type.equals('expense'),
-              ))
-            .getSingleOrNull();
+                    c.name.lower().equals('credit card charges') &
+                    c.type.lower().equals('expense'),
+              )
+              ..orderBy([
+                (c) => OrderingTerm.asc(c.id),
+              ]))
+            .get();
 
         int categoryId;
 
-        if (existingCategory != null) {
+        if (existingCategories.isNotEmpty) {
+          final existingCategory = existingCategories.first;
           categoryId = existingCategory.id;
 
           if (!existingCategory.isActive) {
