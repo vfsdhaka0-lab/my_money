@@ -156,14 +156,12 @@ class AppDatabase extends _$AppDatabase {
       throw StateError('Account not found.');
     }
 
-    // Credit cards cannot be used as cash accounts.
     if (account.accountType == 'creditCard') {
       throw StateError(
         'Credit cards cannot be used as regular cash accounts.',
       );
     }
 
-    // Bank accounts are allowed to have negative balances.
     if (account.name.trim().toLowerCase().contains('bank')) {
       return;
     }
@@ -949,8 +947,6 @@ class AppDatabase extends _$AppDatabase {
 
       if (item == null) return;
 
-      // Automatically linked cash advance charges must not
-      // be deleted independently of their original transfer.
       if (item.relatedTransferId != null) {
         throw StateError(
           'This charge belongs to a cash advance transfer. '
@@ -1088,17 +1084,17 @@ class AppDatabase extends _$AppDatabase {
         );
       }
 
-      final totalCardDebt = amountPaisa +
-          cashAdvanceFeePaisa +
-          interestPaisa;
+      final totalCharges =
+          cashAdvanceFeePaisa + interestPaisa;
+
+      final totalCardDebt =
+          amountPaisa + totalCharges;
 
       await _checkCreditCardLimit(
         accountId: cardAccountId,
         additionalDebtPaisa: totalCardDebt,
       );
 
-      // Validate the destination account exists and is regular.
-      // The transfer itself increases its balance.
       final transferId = await into(transfers).insert(
         TransfersCompanion.insert(
           fromAccountId: cardAccountId,
@@ -1112,36 +1108,58 @@ class AppDatabase extends _$AppDatabase {
         ),
       );
 
-      if (cashAdvanceFeePaisa > 0) {
-        await into(transactions).insert(
-          TransactionsCompanion.insert(
-            accountId: cardAccountId,
-            title: 'Cash Advance Fee',
-            amountPaisa: cashAdvanceFeePaisa,
-            paidAmountPaisa: const Value(0),
-            type: 'expense',
-            date: date,
-            note: Value(
-              'Cash advance transfer #$transferId',
-            ),
-            relatedTransferId: Value(transferId),
-          ),
-        );
-      }
+      // One automatic expense transaction for fee + interest.
+      if (totalCharges > 0) {
+        final existingCategory = await (select(categories)
+              ..where(
+                (c) =>
+                    c.name.equals('Credit Card Charges') &
+                    c.type.equals('expense'),
+              ))
+            .getSingleOrNull();
 
-      if (interestPaisa > 0) {
+        int categoryId;
+
+        if (existingCategory != null) {
+          categoryId = existingCategory.id;
+
+          if (!existingCategory.isActive) {
+            await (update(categories)
+                  ..where(
+                    (c) => c.id.equals(existingCategory.id),
+                  ))
+                .write(
+              const CategoriesCompanion(
+                isActive: Value(true),
+              ),
+            );
+          }
+        } else {
+          categoryId = await into(categories).insert(
+            CategoriesCompanion.insert(
+              name: 'Credit Card Charges',
+              type: 'expense',
+              icon: const Value('credit_card'),
+              color: const Value('#4FA38D'),
+            ),
+          );
+        }
+
         await into(transactions).insert(
           TransactionsCompanion.insert(
             accountId: cardAccountId,
-            title: 'Cash Advance Interest',
-            amountPaisa: interestPaisa,
+            categoryId: Value(categoryId),
+            relatedTransferId: Value(transferId),
+            title: 'Fund Transfer Fee',
+            amountPaisa: totalCharges,
             paidAmountPaisa: const Value(0),
             type: 'expense',
             date: date,
             note: Value(
-              'Cash advance transfer #$transferId',
+              'Cash advance fee: ${cashAdvanceFeePaisa / 100} Tk. '
+              'Interest: ${interestPaisa / 100} Tk. '
+              'Transfer #$transferId',
             ),
-            relatedTransferId: Value(transferId),
           ),
         );
       }
@@ -1204,14 +1222,11 @@ class AppDatabase extends _$AppDatabase {
         );
       }
 
-      // Check Cash, bKash, or Bank balance.
       await _checkAccountBalance(
         accountId: sourceAccountId,
         outgoingAmountPaisa: amountPaisa,
       );
 
-      // This transfer reduces the regular account balance
-      // and reduces credit-card outstanding.
       return into(transfers).insert(
         TransfersCompanion.insert(
           fromAccountId: sourceAccountId,
