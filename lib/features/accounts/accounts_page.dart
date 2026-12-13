@@ -270,10 +270,7 @@ class AccountsPage extends StatelessWidget {
                 ),
                 title: const Text('Regular Account'),
                 subtitle: const Text('Cash, bKash, Bank, etc.'),
-                onTap: () => Navigator.pop(
-                  sheetContext,
-                  'regular',
-                ),
+                onTap: () => Navigator.pop(sheetContext, 'regular'),
               ),
               ListTile(
                 leading: const CircleAvatar(
@@ -285,10 +282,7 @@ class AccountsPage extends StatelessWidget {
                 ),
                 title: const Text('Credit Card'),
                 subtitle: const Text('Add a card from any bank.'),
-                onTap: () => Navigator.pop(
-                  sheetContext,
-                  'creditCard',
-                ),
+                onTap: () => Navigator.pop(sheetContext, 'creditCard'),
               ),
             ],
           ),
@@ -343,8 +337,7 @@ class AccountsPage extends StatelessWidget {
     if (confirmed != true) return false;
 
     try {
-      final deleted =
-          await database.deleteAccountIfUnused(account.id);
+      final deleted = await database.deleteAccountIfUnused(account.id);
 
       if (!context.mounted) return deleted;
 
@@ -363,9 +356,97 @@ class AccountsPage extends StatelessWidget {
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Account deleted.'),
+        const SnackBar(content: Text('Account deleted.')),
+      );
+
+      return true;
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete account: $e')),
+        );
+      }
+
+      return false;
+    }
+  }
+
+  // =====================================
+  // CONFIRM AND DELETE CREDIT CARD
+  // =====================================
+
+  Future<bool> confirmDeleteCreditCard(
+    BuildContext context,
+    Account card,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete credit card?'),
+        content: Text(
+          'Are you sure you want to delete "${card.name}" '
+          'from ${card.bankName ?? 'this bank'}?\n\n'
+          'A credit card can only be deleted when its outstanding '
+          'balance is zero and it has no financial history.',
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete Card'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return false;
+
+    try {
+      final outstanding =
+          await database.getCreditCardOutstanding(card.id);
+
+      if (!context.mounted) return false;
+
+      if (outstanding != 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'This card cannot be deleted because it has an '
+              'outstanding balance or a credit balance. '
+              'Settle the balance first.',
+            ),
+          ),
+        );
+
+        return false;
+      }
+
+      final deleted = await database.deleteAccountIfUnused(card.id);
+
+      if (!context.mounted) return deleted;
+
+      if (!deleted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'This card cannot be deleted because it has '
+              'financial history.',
+            ),
+          ),
+        );
+
+        return false;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Credit card deleted.')),
       );
 
       return true;
@@ -373,7 +454,7 @@ class AccountsPage extends StatelessWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not delete account: $e'),
+            content: Text('Could not delete credit card: $e'),
           ),
         );
       }
@@ -605,10 +686,7 @@ class AccountsPage extends StatelessWidget {
           value: 'history',
           child: Row(
             children: [
-              Icon(
-                Icons.history,
-                color: primary,
-              ),
+              Icon(Icons.history, color: primary),
               SizedBox(width: 10),
               Text('Adjustment History'),
             ],
@@ -622,7 +700,7 @@ class AccountsPage extends StatelessWidget {
   // CREDIT CARD ITEM
   // =====================================
 
-  Widget creditCardItem(Account card) {
+  Widget creditCardItem(BuildContext context, Account card) {
     return FutureBuilder<int>(
       future: database.getCreditCardOutstanding(card.id),
       builder: (context, snapshot) {
@@ -638,9 +716,7 @@ class AccountsPage extends StatelessWidget {
                 color: primary,
               ),
               title: Text(card.name),
-              subtitle: const Text(
-                'Could not load card balance.',
-              ),
+              subtitle: const Text('Could not load card balance.'),
             ),
           );
         }
@@ -669,118 +745,155 @@ class AccountsPage extends StatelessWidget {
                 .toDouble()
             : 0.0;
 
-        return Card(
-          color: Colors.white,
-          elevation: 2,
-          margin: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 7,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(17),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        return Dismissible(
+          key: ValueKey('credit_card_${card.id}'),
+          direction: DismissDirection.endToStart,
+          background: Container(
+            margin: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 7,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.red,
+              borderRadius: BorderRadius.circular(17),
+            ),
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.only(right: 24),
+            child: const Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE9EFF8),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(
-                        Icons.credit_card,
-                        color: Color(0xFF536D9B),
-                        size: 27,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            card.name,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                              color: darkText,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            card.bankName ?? 'Credit Card',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: Colors.black54,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(
-                      Icons.verified_user_outlined,
-                      color: primary,
-                    ),
-                  ],
+                Icon(
+                  Icons.delete_outline,
+                  color: Colors.white,
+                  size: 30,
                 ),
-                const SizedBox(height: 18),
-                const Text(
-                  'Outstanding Balance',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.black54,
-                  ),
-                ),
-                const SizedBox(height: 4),
+                SizedBox(height: 4),
                 Text(
-                  formatMoney(outstanding),
-                  style: const TextStyle(
-                    fontSize: 25,
-                    fontWeight: FontWeight.w700,
-                    color: darkText,
+                  'Delete Card',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
                   ),
-                ),
-                const SizedBox(height: 16),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: usedPercentage,
-                    minHeight: 8,
-                    backgroundColor: const Color(0xFFE8EAE5),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      primary,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _CardAmountInfo(
-                        label: 'Available Credit',
-                        amount: formatMoney(available),
-                        amountColor: available < 0
-                            ? Colors.red
-                            : primary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _CardAmountInfo(
-                        label: 'Credit Limit',
-                        amount: formatMoney(card.creditLimitPaisa),
-                        amountColor: darkText,
-                      ),
-                    ),
-                  ],
                 ),
               ],
+            ),
+          ),
+          confirmDismiss: (_) async {
+            return confirmDeleteCreditCard(context, card);
+          },
+          onDismissed: (_) {},
+          child: Card(
+            color: Colors.white,
+            elevation: 2,
+            margin: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 7,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE9EFF8),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(
+                          Icons.credit_card,
+                          color: Color(0xFF536D9B),
+                          size: 27,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              card.name,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                                color: darkText,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              card.bankName ?? 'Credit Card',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: Colors.black54,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.verified_user_outlined,
+                        color: primary,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Outstanding Balance',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.black54,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    formatMoney(outstanding),
+                    style: const TextStyle(
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700,
+                      color: darkText,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: usedPercentage,
+                      minHeight: 8,
+                      backgroundColor: const Color(0xFFE8EAE5),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _CardAmountInfo(
+                          label: 'Available Credit',
+                          amount: formatMoney(available),
+                          amountColor:
+                              available < 0 ? Colors.red : primary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _CardAmountInfo(
+                          label: 'Credit Limit',
+                          amount: formatMoney(card.creditLimitPaisa),
+                          amountColor: darkText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -879,11 +992,7 @@ class AccountsPage extends StatelessWidget {
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              accountActionMenu(
-                context,
-                account,
-                balance,
-              ),
+              accountActionMenu(context, account, balance),
             ],
           ),
         ),
@@ -986,8 +1095,7 @@ class AccountsPage extends StatelessWidget {
                             );
                           }
 
-                          final borrowLends =
-                              borrowLendSnapshot.data!;
+                          final borrowLends = borrowLendSnapshot.data!;
 
                           return StreamBuilder<List<BorrowLendPayment>>(
                             stream: database.watchAllBorrowLendPayments(),
@@ -1009,8 +1117,7 @@ class AccountsPage extends StatelessWidget {
                               final borrowLendPayments =
                                   borrowPaymentSnapshot.data!;
 
-                              return StreamBuilder<
-                                  List<AccountAdjustment>>(
+                              return StreamBuilder<List<AccountAdjustment>>(
                                 stream: database.watchAllAccountAdjustments(),
                                 builder: (context, adjustmentSnapshot) {
                                   if (adjustmentSnapshot.hasError) {
@@ -1074,7 +1181,6 @@ class AccountsPage extends StatelessWidget {
                                         ),
                                       ),
                                       const SizedBox(height: 32),
-
                                       Row(
                                         children: [
                                           Expanded(
@@ -1109,7 +1215,6 @@ class AccountsPage extends StatelessWidget {
                                           ),
                                         ],
                                       ),
-
                                       const SizedBox(height: 28),
 
                                       // REGULAR ACCOUNTS SECTION
@@ -1140,9 +1245,7 @@ class AccountsPage extends StatelessWidget {
                                           ],
                                         ),
                                       ),
-
                                       const SizedBox(height: 10),
-
                                       if (regularAccounts.isEmpty)
                                         const Padding(
                                           padding: EdgeInsets.all(24),
@@ -1152,7 +1255,6 @@ class AccountsPage extends StatelessWidget {
                                             ),
                                           ),
                                         ),
-
                                       ...regularAccounts.map((account) {
                                         final balance = accountBalance(
                                           account,
@@ -1170,7 +1272,6 @@ class AccountsPage extends StatelessWidget {
                                           balance,
                                         );
                                       }),
-
                                       const SizedBox(height: 28),
 
                                       // CREDIT CARDS SECTION
@@ -1209,9 +1310,7 @@ class AccountsPage extends StatelessWidget {
                                           ],
                                         ),
                                       ),
-
                                       const SizedBox(height: 10),
-
                                       StreamBuilder<List<Account>>(
                                         stream: database.watchCreditCards(),
                                         builder: (context, cardSnapshot) {
@@ -1250,7 +1349,12 @@ class AccountsPage extends StatelessWidget {
 
                                           return Column(
                                             children: cards
-                                                .map(creditCardItem)
+                                                .map(
+                                                  (card) => creditCardItem(
+                                                    context,
+                                                    card,
+                                                  ),
+                                                )
                                                 .toList(),
                                           );
                                         },
@@ -1278,13 +1382,9 @@ class AccountsPage extends StatelessWidget {
         foregroundColor: darkText,
         elevation: 5,
         onPressed: () => showAddOptions(context),
-        child: const Icon(
-          Icons.add,
-          size: 32,
-        ),
+        child: const Icon(Icons.add, size: 32),
       ),
-      floatingActionButtonLocation:
-          FloatingActionButtonLocation.centerFloat,
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
     );
   }
 }
