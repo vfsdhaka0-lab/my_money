@@ -256,7 +256,6 @@ class _ReportsPageState extends State<ReportsPage> {
     required List borrowLendPayments,
     required List accountAdjustments,
   }) {
-    // Credit cards are liabilities, not cash or bank balances.
     if (account.accountType == 'creditCard') {
       return 0;
     }
@@ -291,8 +290,6 @@ class _ReportsPageState extends State<ReportsPage> {
       }
     }
 
-    // Only new Borrow/Lend records affect account balance.
-    // Existing historical debt records do not affect account balance.
     for (final item in borrowLends) {
       if (item.accountId != account.id) {
         continue;
@@ -313,7 +310,6 @@ class _ReportsPageState extends State<ReportsPage> {
       for (final item in borrowLends) item.id: item,
     };
 
-    // Every actual repayment affects account balance.
     for (final payment in borrowLendPayments) {
       if (payment.accountId != account.id) {
         continue;
@@ -455,7 +451,6 @@ class _ReportsPageState extends State<ReportsPage> {
     return totals;
   }
 
-  // Calculates outstanding debt as of the selected report end date.
   Map<String, int> _personWiseOutstandingTotals({
     required List borrowLends,
     required List borrowLendPayments,
@@ -532,7 +527,6 @@ class _ReportsPageState extends State<ReportsPage> {
     );
   }
 
-  // Cash movements are shown separately from income and expenses.
   Map<String, int> _borrowLendCashMovements({
     required List borrowLends,
     required List borrowLendPayments,
@@ -980,7 +974,6 @@ class _ReportsPageState extends State<ReportsPage> {
 
     final sections = <pw.Widget>[];
 
-    // 1. ACCOUNT BALANCE SUMMARY.
     if (accountRows.isNotEmpty) {
       sections.addAll([
         pw.Text(
@@ -1012,7 +1005,6 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 2. INCOME AND EXPENSES.
     if (totalIncome != 0 ||
         totalExpense != 0 ||
         totalAdjustments != 0) {
@@ -1049,7 +1041,6 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 3. BORROW & LEND CASH MOVEMENTS.
     final hasBorrowLendMovements =
         borrowLendMovements.values.any((value) => value != 0);
 
@@ -1102,7 +1093,6 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 4. EXPENSE BY CATEGORY.
     if (sortedCategories.isNotEmpty) {
       sections.addAll([
         pw.Text(
@@ -1142,7 +1132,6 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 5. MONTHLY INCOME AND EXPENSES.
     if (visibleMonths.isNotEmpty) {
       sections.addAll([
         pw.Text(
@@ -1175,7 +1164,6 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 6. STORE-WISE TOTAL DUE PAYMENTS.
     if (storeTotals.isNotEmpty) {
       sections.addAll([
         pw.Text(
@@ -1200,7 +1188,6 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 7. OUTSTANDING BORROW.
     if (totalOutstandingBorrow > 0) {
       sections.addAll([
         pw.Text(
@@ -1231,7 +1218,6 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 8. OUTSTANDING LEND.
     if (totalOutstandingLend > 0) {
       sections.addAll([
         pw.Text(
@@ -1262,7 +1248,6 @@ class _ReportsPageState extends State<ReportsPage> {
       ]);
     }
 
-    // 9. PAYMENT HISTORY.
     if (paymentRows.isNotEmpty) {
       sections.addAll([
         pw.Text(
@@ -1354,8 +1339,6 @@ class _ReportsPageState extends State<ReportsPage> {
     required List accountAdjustments,
     required List expenseCategories,
   }) {
-    // Only regular accounts belong in the cash/bank/bKash
-    // balance summary. Credit cards are liabilities.
     final regularAccounts = accounts
         .where((account) => account.accountType == 'regular')
         .toList();
@@ -1395,18 +1378,10 @@ class _ReportsPageState extends State<ReportsPage> {
           (monthlyTotals[key]![type] ?? 0) + amount;
     }
 
-    // Map account IDs to account information.
     final accountById = {
       for (final account in accounts) account.id: account,
     };
 
-    // Calculate income and expenses.
-    //
-    // Normal income increases income.
-    // Credit card refunds reduce expenses.
-    // All expense transactions count in full.
-    // Cash advances and bill payments are transfers,
-    // so they are not counted as income or expenses.
     for (final transaction in transactions) {
       if (!_isInSelectedRange(transaction.date)) {
         continue;
@@ -1419,7 +1394,6 @@ class _ReportsPageState extends State<ReportsPage> {
 
       if (transaction.type == 'income') {
         if (isCreditCard) {
-          // Credit card refund reduces expenses.
           final amount = transaction.amountPaisa as int;
 
           totalExpense -= amount;
@@ -1430,13 +1404,11 @@ class _ReportsPageState extends State<ReportsPage> {
             -amount,
           );
 
-          // Show refunds separately in category totals.
           categoryTotals[-1] =
               (categoryTotals[-1] ?? 0) - amount;
 
           categoryNames[-1] = 'Credit Card Refunds';
         } else {
-          // Normal income from Cash, Bank or bKash.
           final amount = transaction.paidAmountPaisa as int;
 
           totalIncome += amount;
@@ -1448,8 +1420,6 @@ class _ReportsPageState extends State<ReportsPage> {
           );
         }
       } else if (transaction.type == 'expense') {
-        // Includes regular expenses, credit card purchases,
-        // cash advance fees and cash advance interest.
         final amount = transaction.amountPaisa as int;
 
         totalExpense += amount;
@@ -1505,9 +1475,6 @@ class _ReportsPageState extends State<ReportsPage> {
     final sortedCategories = categoryTotals.entries.toList()
       ..sort((a, b) => b.value.abs().compareTo(a.value.abs()));
 
-    // Use gross category movements as the percentage denominator.
-    // This keeps refund percentages valid even when refunds
-    // reduce the net expense total.
     final categoryBreakdownTotal = categoryTotals.values.fold<int>(
       0,
       (total, amount) => total + amount.abs(),
@@ -1806,7 +1773,6 @@ class _ReportsPageState extends State<ReportsPage> {
           ),
         ),
 
-        // BORROW & LEND CASH MOVEMENTS.
         _sectionTitle('Borrow & Lend Cash Movements'),
 
         Row(
@@ -2282,8 +2248,11 @@ class _ReportsPageState extends State<ReportsPage> {
                                       }
 
                                       return StreamBuilder(
+                                        // IMPORTANT:
+                                        // Category types are stored
+                                        // in lowercase in the database.
                                         stream: database.watchCategories(
-                                          type: 'Expense',
+                                          type: 'expense',
                                         ),
                                         builder: (
                                           context,
