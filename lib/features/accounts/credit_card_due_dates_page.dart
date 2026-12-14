@@ -7,7 +7,12 @@ import '../../shared/database_instance.dart';
 import '../../core/database/app_database.dart';
 
 class CreditCardDueDatesPage extends StatefulWidget {
-  const CreditCardDueDatesPage({super.key});
+  final Account account;
+
+  const CreditCardDueDatesPage({
+    super.key,
+    required this.account,
+  });
 
   @override
   State<CreditCardDueDatesPage> createState() =>
@@ -19,8 +24,6 @@ class _CreditCardDueDatesPageState
   static const Color primary = Color(0xFF4FA38D);
   static const Color background = Color(0xFFF8F9F2);
   static const Color darkText = Color(0xFF414331);
-
-  int? selectedCardId;
 
   String _monthName(int month) {
     const months = [
@@ -222,7 +225,6 @@ class _CreditCardDueDatesPageState
                       ),
                     ),
                     const SizedBox(height: 18),
-
                     const Text(
                       'Billing Cycle',
                       style: TextStyle(
@@ -230,7 +232,6 @@ class _CreditCardDueDatesPageState
                       ),
                     ),
                     const SizedBox(height: 8),
-
                     OutlinedButton.icon(
                       onPressed: chooseCycle,
                       icon: const Icon(Icons.calendar_month),
@@ -246,9 +247,7 @@ class _CreditCardDueDatesPageState
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 18),
-
                     const Text(
                       'Billing Date (Optional)',
                       style: TextStyle(
@@ -256,7 +255,6 @@ class _CreditCardDueDatesPageState
                       ),
                     ),
                     const SizedBox(height: 8),
-
                     OutlinedButton.icon(
                       onPressed: chooseBillingDate,
                       icon: const Icon(Icons.receipt_long),
@@ -269,7 +267,6 @@ class _CreditCardDueDatesPageState
                         ),
                       ),
                     ),
-
                     if (billingDate != null)
                       Align(
                         alignment: Alignment.centerRight,
@@ -282,9 +279,7 @@ class _CreditCardDueDatesPageState
                           child: const Text('Clear billing date'),
                         ),
                       ),
-
                     const SizedBox(height: 12),
-
                     const Text(
                       'Payment Due Date',
                       style: TextStyle(
@@ -292,7 +287,6 @@ class _CreditCardDueDatesPageState
                       ),
                     ),
                     const SizedBox(height: 8),
-
                     OutlinedButton.icon(
                       onPressed: choosePaymentDueDate,
                       icon: const Icon(Icons.event_available),
@@ -307,9 +301,7 @@ class _CreditCardDueDatesPageState
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 22),
-
                     const Text(
                       'Reminder Preferences',
                       style: TextStyle(
@@ -318,7 +310,6 @@ class _CreditCardDueDatesPageState
                       ),
                     ),
                     const SizedBox(height: 8),
-
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       activeColor: primary,
@@ -330,7 +321,6 @@ class _CreditCardDueDatesPageState
                         });
                       },
                     ),
-
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       activeColor: primary,
@@ -342,7 +332,6 @@ class _CreditCardDueDatesPageState
                         });
                       },
                     ),
-
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       activeColor: primary,
@@ -354,9 +343,7 @@ class _CreditCardDueDatesPageState
                         });
                       },
                     ),
-
                     const SizedBox(height: 8),
-
                     const Text(
                       'Reminder preferences are saved. '
                       'Android notifications will be added separately.',
@@ -544,23 +531,18 @@ class _CreditCardDueDatesPageState
                 ),
               ],
             ),
-
             const Divider(),
-
             _dateInfo(
               icon: Icons.receipt_long,
               title: 'Billing Date',
               value: _formatDate(item.billingDate),
             ),
-
             _dateInfo(
               icon: Icons.event_available,
               title: 'Payment Due Date',
               value: _formatDate(item.paymentDueDate),
             ),
-
             const SizedBox(height: 8),
-
             Wrap(
               spacing: 7,
               runSpacing: 7,
@@ -649,9 +631,7 @@ class _CreditCardDueDatesPageState
                 ),
               ),
             ),
-
             const SizedBox(height: 22),
-
             const Text(
               'Saved Billing Cycles',
               style: TextStyle(
@@ -660,9 +640,7 @@ class _CreditCardDueDatesPageState
                 color: darkText,
               ),
             ),
-
             const SizedBox(height: 12),
-
             if (records.isEmpty)
               Container(
                 width: double.infinity,
@@ -709,6 +687,8 @@ class _CreditCardDueDatesPageState
 
   @override
   Widget build(BuildContext context) {
+    final card = widget.account;
+
     return Scaffold(
       backgroundColor: background,
       appBar: AppBar(
@@ -716,7 +696,7 @@ class _CreditCardDueDatesPageState
         foregroundColor: Colors.white,
         centerTitle: true,
         title: const Text(
-          'Credit Card Due Dates',
+          'Due Dates & Reminders',
           style: TextStyle(
             fontSize: 19,
             fontWeight: FontWeight.w600,
@@ -728,132 +708,60 @@ class _CreditCardDueDatesPageState
           ),
         ),
       ),
-      body: StreamBuilder<List<Account>>(
-        stream: database.watchCreditCards(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const Center(
-              child: Text('Could not load credit cards.'),
-            );
-          }
-
-          if (snapshot.connectionState == ConnectionState.waiting &&
-              !snapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(
-                color: primary,
-              ),
-            );
-          }
-
-          final cards = snapshot.data ?? [];
-
-          if (cards.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.credit_card,
-                      size: 55,
-                      color: Colors.grey,
-                    ),
-                    SizedBox(height: 14),
-                    Text(
-                      'No credit cards found.',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: darkText,
-                      ),
-                    ),
-                    SizedBox(height: 7),
-                    Text(
-                      'Add a credit card first from the Accounts page.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-
-          final validSelectedId = cards.any(
-            (card) => card.id == selectedCardId,
-          )
-              ? selectedCardId
-              : cards.first.id;
-
-          final selectedCard = cards.firstWhere(
-            (card) => card.id == validSelectedId,
-          );
-
-          if (selectedCardId != validSelectedId) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) {
-                setState(() {
-                  selectedCardId = validSelectedId;
-                });
-              }
-            });
-          }
-
-          return ListView(
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
             padding: const EdgeInsets.all(16),
-            children: [
-              const Text(
-                'Select Credit Card',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: darkText,
-                ),
-              ),
-
-              const SizedBox(height: 9),
-
-              DropdownButtonFormField<int>(
-                value: validSelectedId,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: Colors.white,
-                  prefixIcon: const Icon(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: primary.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
                     Icons.credit_card,
                     color: primary,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
+                    size: 27,
                   ),
                 ),
-                items: cards.map((card) {
-                  return DropdownMenuItem<int>(
-                    value: card.id,
-                    child: Text(
-                      '${card.name} - ${card.bankName ?? ''}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  );
-                }).toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() {
-                      selectedCardId = value;
-                    });
-                  }
-                },
-              ),
-
-              const SizedBox(height: 22),
-
-              _buildSelectedCardContent(selectedCard),
-            ],
-          );
-        },
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        card.name,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: darkText,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        card.bankName ?? 'Credit Card',
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          _buildSelectedCardContent(card),
+        ],
       ),
     );
   }
