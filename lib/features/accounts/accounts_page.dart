@@ -10,7 +10,6 @@ import 'new_transfer_page.dart';
 import 'transfer_history_page.dart';
 import 'account_reconciliation_page.dart';
 import 'account_adjustment_history_page.dart';
-import 'credit_card_due_dates_page.dart';
 import 'credit_card_details_page.dart';
 
 class AccountsPage extends StatelessWidget {
@@ -20,10 +19,6 @@ class AccountsPage extends StatelessWidget {
   static const Color background = Color(0xFFF8F9F2);
   static const Color accent = Color(0xFFFFB900);
   static const Color darkText = Color(0xFF414331);
-
-  // =====================================
-  // ADD REGULAR ACCOUNT
-  // =====================================
 
   Future<void> addAccount(BuildContext context) async {
     final nameController = TextEditingController();
@@ -105,10 +100,6 @@ class AccountsPage extends StatelessWidget {
       balanceController.dispose();
     }
   }
-
-  // =====================================
-  // ADD CREDIT CARD
-  // =====================================
 
   Future<void> addCreditCard(BuildContext context) async {
     final nameController = TextEditingController();
@@ -231,10 +222,6 @@ class AccountsPage extends StatelessWidget {
     }
   }
 
-  // =====================================
-  // ADD MENU
-  // =====================================
-
   Future<void> showAddOptions(BuildContext context) async {
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -301,10 +288,6 @@ class AccountsPage extends StatelessWidget {
     }
   }
 
-  // =====================================
-  // CONFIRM AND DELETE REGULAR ACCOUNT
-  // =====================================
-
   Future<bool> confirmDelete(
     BuildContext context,
     Account account,
@@ -353,7 +336,6 @@ class AccountsPage extends StatelessWidget {
             ),
           ),
         );
-
         return false;
       }
 
@@ -368,14 +350,9 @@ class AccountsPage extends StatelessWidget {
           SnackBar(content: Text('Could not delete account: $e')),
         );
       }
-
       return false;
     }
   }
-
-  // =====================================
-  // CONFIRM AND DELETE CREDIT CARD
-  // =====================================
 
   Future<bool> confirmDeleteCreditCard(
     BuildContext context,
@@ -426,7 +403,6 @@ class AccountsPage extends StatelessWidget {
             ),
           ),
         );
-
         return false;
       }
 
@@ -443,7 +419,6 @@ class AccountsPage extends StatelessWidget {
             ),
           ),
         );
-
         return false;
       }
 
@@ -460,14 +435,9 @@ class AccountsPage extends StatelessWidget {
           ),
         );
       }
-
       return false;
     }
   }
-
-  // =====================================
-  // REGULAR ACCOUNT BALANCE
-  // =====================================
 
   int accountBalance(
     Account account,
@@ -586,10 +556,6 @@ class AccountsPage extends StatelessWidget {
         totalAdjustments;
   }
 
-  // =====================================
-  // ACCOUNT ICON
-  // =====================================
-
   IconData accountIcon(String name) {
     final value = name.toLowerCase();
 
@@ -607,10 +573,6 @@ class AccountsPage extends StatelessWidget {
 
     return Icons.wallet_outlined;
   }
-
-  // =====================================
-  // ACCOUNT COLOR
-  // =====================================
 
   Color accountColor(String name) {
     final value = name.toLowerCase();
@@ -633,10 +595,6 @@ class AccountsPage extends StatelessWidget {
 
     return primary;
   }
-
-  // =====================================
-  // ACCOUNT ACTION MENU
-  // =====================================
 
   Widget accountActionMenu(
     BuildContext context,
@@ -697,10 +655,6 @@ class AccountsPage extends StatelessWidget {
       ],
     );
   }
-
-  // =====================================
-  // CREDIT CARD ITEM
-  // =====================================
 
   Widget creditCardItem(BuildContext context, Account card) {
     return FutureBuilder<int>(
@@ -914,10 +868,6 @@ class AccountsPage extends StatelessWidget {
     );
   }
 
-  // =====================================
-  // REGULAR ACCOUNT CARD
-  // =====================================
-
   Widget regularAccountItem(
     BuildContext context,
     Account account,
@@ -1012,10 +962,6 @@ class AccountsPage extends StatelessWidget {
       ),
     );
   }
-
-  // =====================================
-  // MAIN PAGE
-  // =====================================
 
   @override
   Widget build(BuildContext context) {
@@ -1228,33 +1174,7 @@ class AccountsPage extends StatelessWidget {
                                           ),
                                         ],
                                       ),
-
-                                      // CREDIT CARD DUE DATE SHORTCUT
-
-                                      const SizedBox(height: 20),
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 18,
-                                        ),
-                                        child: _Shortcut(
-                                          icon: Icons.event_available,
-                                          title:
-                                              'Credit Card Due Dates & Reminders',
-                                          onTap: () {
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (_) =>
-                                                    const CreditCardDueDatesPage(),
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                      ),
                                       const SizedBox(height: 28),
-
-                                      // REGULAR ACCOUNTS SECTION
-
                                       Padding(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 18,
@@ -1309,9 +1229,6 @@ class AccountsPage extends StatelessWidget {
                                         );
                                       }),
                                       const SizedBox(height: 28),
-
-                                      // CREDIT CARDS SECTION
-
                                       Padding(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 18,
@@ -1425,10 +1342,6 @@ class AccountsPage extends StatelessWidget {
   }
 }
 
-// =====================================
-// CREDIT CARD AMOUNT INFORMATION
-// =====================================
-
 class _CardAmountInfo extends StatelessWidget {
   final String label;
   final String amount;
@@ -1467,10 +1380,6 @@ class _CardAmountInfo extends StatelessWidget {
     );
   }
 }
-
-// =====================================
-// TRANSFER SHORTCUT WIDGET
-// =====================================
 
 class _Shortcut extends StatelessWidget {
   final IconData icon;
