@@ -1,4 +1,3 @@
-
 import 'package:drift/drift.dart';
 
 class Accounts extends Table {
@@ -13,6 +12,14 @@ class Accounts extends Table {
 
   // Bank issuing the credit card.
   TextColumn get bankName => text().nullable()();
+
+  // Credit card details. Never store the full card number.
+  TextColumn get cardLastFour => text().nullable()();
+
+  TextColumn get clientId => text().nullable()();
+
+  IntColumn get rewardPoints =>
+      integer().withDefault(const Constant(0))();
 
   // Used only for credit card accounts.
   IntColumn get creditLimitPaisa =>
