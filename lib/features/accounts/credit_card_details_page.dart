@@ -59,7 +59,6 @@ class _CreditCardDetailsPageState
     final formKey = GlobalKey<FormState>();
     final scaffoldMessenger = ScaffoldMessenger.of(context);
 
-    // This state belongs only to this dialog.
     bool dialogIsSaving = false;
 
     final result = await showDialog<bool>(
@@ -224,7 +223,6 @@ class _CreditCardDetailsPageState
       },
     );
 
-    // Read the values before disposing the controllers.
     final savedLastFour = lastFourController.text.trim();
     final savedClientId = clientIdController.text.trim();
     final savedRewardPoints =
@@ -261,11 +259,14 @@ class _CreditCardDetailsPageState
     );
   }
 
+  // Open due dates directly for this credit card.
   Future<void> _openDueDates() async {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const CreditCardDueDatesPage(),
+        builder: (_) => CreditCardDueDatesPage(
+          account: widget.account,
+        ),
       ),
     );
   }
