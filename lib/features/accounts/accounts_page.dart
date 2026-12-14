@@ -10,6 +10,7 @@ import 'new_transfer_page.dart';
 import 'transfer_history_page.dart';
 import 'account_reconciliation_page.dart';
 import 'account_adjustment_history_page.dart';
+import 'credit_card_due_dates_page.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage({super.key});
@@ -1214,6 +1215,29 @@ class AccountsPage extends StatelessWidget {
                                             ),
                                           ),
                                         ],
+                                      ),
+
+                                      // CREDIT CARD DUE DATE SHORTCUT
+
+                                      const SizedBox(height: 20),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 18,
+                                        ),
+                                        child: _Shortcut(
+                                          icon: Icons.event_available,
+                                          title:
+                                              'Credit Card Due Dates & Reminders',
+                                          onTap: () {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    const CreditCardDueDatesPage(),
+                                              ),
+                                            );
+                                          },
+                                        ),
                                       ),
                                       const SizedBox(height: 28),
 
