@@ -400,6 +400,116 @@ class AppDatabase extends _$AppDatabase {
     return account.creditLimitPaisa - outstanding;
   }
 
+  // =====================================
+  // CREDIT CARD DUE DATE MANAGEMENT
+  // =====================================
+
+  Stream<List<CreditCardDueDate>> watchCreditCardDueDates(
+    int accountId,
+  ) {
+    return (select(creditCardDueDates)
+          ..where((item) => item.accountId.equals(accountId))
+          ..orderBy([
+            (item) => OrderingTerm.desc(item.year),
+            (item) => OrderingTerm.desc(item.month),
+          ]))
+        .watch();
+  }
+
+  Future<void> saveCreditCardDueDate({
+    required int accountId,
+    required int year,
+    required int month,
+    DateTime? billingDate,
+    required DateTime paymentDueDate,
+    bool remind7DaysBefore = true,
+    bool remind3DaysBefore = true,
+    bool remindOnDueDate = true,
+  }) async {
+    if (year < 2000 || year > 9999) {
+      throw ArgumentError('Invalid billing year.');
+    }
+
+    if (month < 1 || month > 12) {
+      throw ArgumentError('Invalid billing month.');
+    }
+
+    return transaction(() async {
+      final account = await (select(accounts)
+            ..where((a) => a.id.equals(accountId)))
+          .getSingleOrNull();
+
+      if (account == null ||
+          account.accountType != 'creditCard') {
+        throw StateError('Invalid credit card account.');
+      }
+
+      final existingRecords = await (select(creditCardDueDates)
+            ..where(
+              (item) =>
+                  item.accountId.equals(accountId) &
+                  item.year.equals(year) &
+                  item.month.equals(month),
+            )
+            ..orderBy([
+              (item) => OrderingTerm.asc(item.id),
+            ])
+            ..limit(1))
+          .get();
+
+      if (existingRecords.isNotEmpty) {
+        final existing = existingRecords.first;
+
+        await (update(creditCardDueDates)
+              ..where((item) => item.id.equals(existing.id)))
+            .write(
+          CreditCardDueDatesCompanion(
+            billingDate: Value(billingDate),
+            paymentDueDate: Value(paymentDueDate),
+            remind7DaysBefore: Value(remind7DaysBefore),
+            remind3DaysBefore: Value(remind3DaysBefore),
+            remindOnDueDate: Value(remindOnDueDate),
+          ),
+        );
+      } else {
+        await into(creditCardDueDates).insert(
+          CreditCardDueDatesCompanion.insert(
+            accountId: accountId,
+            year: year,
+            month: month,
+            billingDate: Value(billingDate),
+            paymentDueDate: paymentDueDate,
+            remind7DaysBefore: Value(remind7DaysBefore),
+            remind3DaysBefore: Value(remind3DaysBefore),
+            remindOnDueDate: Value(remindOnDueDate),
+          ),
+        );
+      }
+    });
+  }
+
+  Future<void> deleteCreditCardDueDate(int id) async {
+    await (delete(creditCardDueDates)
+          ..where((item) => item.id.equals(id)))
+        .go();
+  }
+
+  Future<int> getAvailableCredit(int accountId) async {
+    final account = await (select(accounts)
+          ..where((a) => a.id.equals(accountId)))
+        .getSingleOrNull();
+
+    if (account == null ||
+        account.accountType != 'creditCard') {
+      throw StateError('Credit card account not found.');
+    }
+
+    final outstanding =
+        await getCreditCardOutstanding(accountId);
+
+    return account.creditLimitPaisa - outstanding;
+  }
+
   Future<void> _checkCreditCardLimit({
     required int accountId,
     required int additionalDebtPaisa,
@@ -447,10 +557,12 @@ class AppDatabase extends _$AppDatabase {
         await (select(borrowLends)..limit(1)).getSingleOrNull();
 
     final borrowLendPaymentsExist =
-        await (select(borrowLendPayments)..limit(1)).getSingleOrNull();
+        await (select(borrowLendPayments)..limit(1))
+            .getSingleOrNull();
 
     final adjustmentsExist =
-        await (select(accountAdjustments)..limit(1)).getSingleOrNull();
+        await (select(accountAdjustments)..limit(1))
+            .getSingleOrNull();
 
     final creditCardDueDatesExist =
         await (select(creditCardDueDates)..limit(1))
