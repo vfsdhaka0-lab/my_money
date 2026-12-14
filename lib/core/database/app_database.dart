@@ -494,22 +494,6 @@ class AppDatabase extends _$AppDatabase {
         .go();
   }
 
-  Future<int> getAvailableCredit(int accountId) async {
-    final account = await (select(accounts)
-          ..where((a) => a.id.equals(accountId)))
-        .getSingleOrNull();
-
-    if (account == null ||
-        account.accountType != 'creditCard') {
-      throw StateError('Credit card account not found.');
-    }
-
-    final outstanding =
-        await getCreditCardOutstanding(accountId);
-
-    return account.creditLimitPaisa - outstanding;
-  }
-
   Future<void> _checkCreditCardLimit({
     required int accountId,
     required int additionalDebtPaisa,
