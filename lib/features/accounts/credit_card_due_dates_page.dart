@@ -6,22 +6,21 @@ import 'package:flutter/material.dart';
 import '../../shared/database_instance.dart';
 import '../../core/database/app_database.dart';
 
-class CreditCardDueDatesPage extends StatelessWidget {
+class CreditCardDueDatesPage extends StatefulWidget {
   const CreditCardDueDatesPage({super.key});
 
+  @override
+  State<CreditCardDueDatesPage> createState() =>
+      _CreditCardDueDatesPageState();
+}
+
+class _CreditCardDueDatesPageState
+    extends State<CreditCardDueDatesPage> {
   static const Color primary = Color(0xFF4FA38D);
-  static const Color accent = Color(0xFFFFB900);
   static const Color background = Color(0xFFF8F9F2);
   static const Color darkText = Color(0xFF414331);
 
-  String _formatDate(DateTime? date) {
-    if (date == null) return 'Not set';
-
-    final day = date.day.toString().padLeft(2, '0');
-    final month = date.month.toString().padLeft(2, '0');
-
-    return '$day/$month/${date.year}';
-  }
+  int? selectedCardId;
 
   String _monthName(int month) {
     const months = [
@@ -42,23 +41,65 @@ class CreditCardDueDatesPage extends StatelessWidget {
     return months[month - 1];
   }
 
-  Future<void> _showDueDateDialog(
-    BuildContext context,
-    Account card, {
+  String _formatDate(DateTime? date) {
+    if (date == null) return 'Not set';
+
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+
+    return '$day/$month/${date.year}';
+  }
+
+  Future<DateTime?> _pickDate({
+    required BuildContext context,
+    required DateTime initialDate,
+  }) {
+    return showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              primary: primary,
+              onPrimary: Colors.white,
+              surface: Colors.white,
+              onSurface: darkText,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+  }
+
+  Future<void> _showDueDateEditor({
+    required Account card,
     CreditCardDueDate? existing,
   }) async {
-    DateTime cycleDate = existing == null
-        ? DateTime.now()
+    final now = DateTime.now();
+
+    DateTime selectedCycle = existing == null
+        ? DateTime(now.year, now.month, 1)
         : DateTime(existing.year, existing.month, 1);
 
     DateTime? billingDate = existing?.billingDate;
-    DateTime? paymentDueDate = existing?.paymentDueDate;
 
-    bool remind7Days = existing?.remind7DaysBefore ?? true;
-    bool remind3Days = existing?.remind3DaysBefore ?? true;
-    bool remindOnDueDate = existing?.remindOnDueDate ?? true;
+    DateTime paymentDueDate =
+        existing?.paymentDueDate ?? now;
 
-    final formKey = GlobalKey<FormState>();
+    bool remind7DaysBefore =
+        existing?.remind7DaysBefore ?? true;
+
+    bool remind3DaysBefore =
+        existing?.remind3DaysBefore ?? true;
+
+    bool remindOnDueDate =
+        existing?.remindOnDueDate ?? true;
+
+    bool saving = false;
 
     await showDialog(
       context: context,
@@ -66,261 +107,282 @@ class CreditCardDueDatesPage extends StatelessWidget {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             Future<void> chooseCycle() async {
-              final selected = await showDatePicker(
-                context: dialogContext,
-                initialDate: cycleDate,
-                firstDate: DateTime(2000),
-                lastDate: DateTime(2100),
-                helpText: 'Choose a date in the billing month',
+              final picked = await _pickDate(
+                context: context,
+                initialDate: selectedCycle,
               );
 
-              if (selected != null) {
+              if (picked != null) {
                 setDialogState(() {
-                  cycleDate = selected;
+                  selectedCycle =
+                      DateTime(picked.year, picked.month, 1);
                 });
               }
             }
 
             Future<void> chooseBillingDate() async {
-              final selected = await showDatePicker(
-                context: dialogContext,
-                initialDate: billingDate ?? cycleDate,
-                firstDate: DateTime(2000),
-                lastDate: DateTime(2100),
-                helpText: 'Select billing date',
+              final picked = await _pickDate(
+                context: context,
+                initialDate: billingDate ?? now,
               );
 
-              if (selected != null) {
+              if (picked != null) {
                 setDialogState(() {
-                  billingDate = selected;
+                  billingDate = picked;
                 });
               }
             }
 
             Future<void> choosePaymentDueDate() async {
-              final selected = await showDatePicker(
-                context: dialogContext,
-                initialDate: paymentDueDate ?? cycleDate,
-                firstDate: DateTime(2000),
-                lastDate: DateTime(2100),
-                helpText: 'Select payment due date',
+              final picked = await _pickDate(
+                context: context,
+                initialDate: paymentDueDate,
               );
 
-              if (selected != null) {
+              if (picked != null) {
                 setDialogState(() {
-                  paymentDueDate = selected;
+                  paymentDueDate = picked;
                 });
+              }
+            }
+
+            Future<void> save() async {
+              if (saving) return;
+
+              setDialogState(() {
+                saving = true;
+              });
+
+              try {
+                await database.saveCreditCardDueDate(
+                  accountId: card.id,
+                  year: selectedCycle.year,
+                  month: selectedCycle.month,
+                  billingDate: billingDate,
+                  paymentDueDate: paymentDueDate,
+                  remind7DaysBefore: remind7DaysBefore,
+                  remind3DaysBefore: remind3DaysBefore,
+                  remindOnDueDate: remindOnDueDate,
+                );
+
+                if (!mounted) return;
+
+                Navigator.pop(dialogContext);
+
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Credit card due date saved successfully.',
+                    ),
+                    backgroundColor: primary,
+                  ),
+                );
+              } catch (e) {
+                setDialogState(() {
+                  saving = false;
+                });
+
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  SnackBar(
+                    content: Text('Could not save: $e'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
               }
             }
 
             return AlertDialog(
               title: Text(
                 existing == null
-                    ? 'Add Billing Cycle'
-                    : 'Edit Billing Cycle',
+                    ? 'Add Due Date'
+                    : 'Edit Due Date',
                 style: const TextStyle(
                   color: darkText,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               content: SingleChildScrollView(
-                child: Form(
-                  key: formKey,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        card.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: primary,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      card.name,
+                      style: const TextStyle(
+                        color: primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+
+                    const Text(
+                      'Billing Cycle',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+
+                    OutlinedButton.icon(
+                      onPressed: chooseCycle,
+                      icon: const Icon(Icons.calendar_month),
+                      label: Text(
+                        '${_monthName(selectedCycle.month)} '
+                        '${selectedCycle.year}',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: primary,
+                        minimumSize: const Size(
+                          double.infinity,
+                          48,
                         ),
                       ),
-                      const SizedBox(height: 18),
+                    ),
 
-                      const Text(
-                        'Billing month',
-                        style: TextStyle(fontWeight: FontWeight.w600),
+                    const SizedBox(height: 18),
+
+                    const Text(
+                      'Billing Date (Optional)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(height: 6),
-                      OutlinedButton.icon(
-                        onPressed: chooseCycle,
-                        icon: const Icon(Icons.calendar_month),
-                        label: Text(
-                          '${_monthName(cycleDate.month)} ${cycleDate.year}',
+                    ),
+                    const SizedBox(height: 8),
+
+                    OutlinedButton.icon(
+                      onPressed: chooseBillingDate,
+                      icon: const Icon(Icons.receipt_long),
+                      label: Text(_formatDate(billingDate)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: darkText,
+                        minimumSize: const Size(
+                          double.infinity,
+                          48,
                         ),
                       ),
+                    ),
 
-                      const SizedBox(height: 14),
-
-                      const Text(
-                        'Billing date (optional)',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 6),
-                      OutlinedButton.icon(
-                        onPressed: chooseBillingDate,
-                        icon: const Icon(Icons.event),
-                        label: Text(_formatDate(billingDate)),
-                      ),
-                      if (billingDate != null)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: () {
-                              setDialogState(() {
-                                billingDate = null;
-                              });
-                            },
-                            child: const Text('Clear billing date'),
-                          ),
-                        ),
-
-                      const SizedBox(height: 8),
-
-                      const Text(
-                        'Payment due date',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 6),
-                      OutlinedButton.icon(
-                        onPressed: choosePaymentDueDate,
-                        icon: const Icon(Icons.payment),
-                        label: Text(
-                          paymentDueDate == null
-                              ? 'Select payment due date'
-                              : _formatDate(paymentDueDate),
-                        ),
-                      ),
-
-                      const SizedBox(height: 18),
-                      const Divider(),
-                      const Text(
-                        'Reminder preferences',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: darkText,
+                    if (billingDate != null)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () {
+                            setDialogState(() {
+                              billingDate = null;
+                            });
+                          },
+                          child: const Text('Clear billing date'),
                         ),
                       ),
 
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('7 days before'),
-                        value: remind7Days,
-                        activeColor: primary,
-                        onChanged: (value) {
-                          setDialogState(() {
-                            remind7Days = value ?? false;
-                          });
-                        },
+                    const SizedBox(height: 12),
+
+                    const Text(
+                      'Payment Due Date',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
                       ),
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('3 days before'),
-                        value: remind3Days,
-                        activeColor: primary,
-                        onChanged: (value) {
-                          setDialogState(() {
-                            remind3Days = value ?? false;
-                          });
-                        },
+                    ),
+                    const SizedBox(height: 8),
+
+                    OutlinedButton.icon(
+                      onPressed: choosePaymentDueDate,
+                      icon: const Icon(Icons.event_available),
+                      label: Text(
+                        _formatDate(paymentDueDate),
                       ),
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('On due date'),
-                        value: remindOnDueDate,
-                        activeColor: primary,
-                        onChanged: (value) {
-                          setDialogState(() {
-                            remindOnDueDate = value ?? false;
-                          });
-                        },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: primary,
+                        minimumSize: const Size(
+                          double.infinity,
+                          48,
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+
+                    const SizedBox(height: 22),
+
+                    const Text(
+                      'Reminder Preferences',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      activeColor: primary,
+                      title: const Text('7 days before'),
+                      value: remind7DaysBefore,
+                      onChanged: (value) {
+                        setDialogState(() {
+                          remind7DaysBefore = value ?? false;
+                        });
+                      },
+                    ),
+
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      activeColor: primary,
+                      title: const Text('3 days before'),
+                      value: remind3DaysBefore,
+                      onChanged: (value) {
+                        setDialogState(() {
+                          remind3DaysBefore = value ?? false;
+                        });
+                      },
+                    ),
+
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      activeColor: primary,
+                      title: const Text('On payment due date'),
+                      value: remindOnDueDate,
+                      onChanged: (value) {
+                        setDialogState(() {
+                          remindOnDueDate = value ?? false;
+                        });
+                      },
+                    ),
+
+                    const SizedBox(height: 8),
+
+                    const Text(
+                      'Reminder preferences are saved. '
+                      'Android notifications will be added separately.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
+                  onPressed: saving
+                      ? null
+                      : () => Navigator.pop(dialogContext),
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
+                  onPressed: saving ? null : save,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primary,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: () async {
-                    if (paymentDueDate == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Please select a payment due date.'),
-                        ),
-                      );
-                      return;
-                    }
-
-                    if (billingDate != null &&
-                        (billingDate!.year != cycleDate.year ||
-                            billingDate!.month != cycleDate.month)) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Billing date must be in the selected billing month.',
+                  child: saving
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
                           ),
-                        ),
-                      );
-                      return;
-                    }
-
-                    if (paymentDueDate!.isBefore(cycleDate) &&
-                        paymentDueDate!.year == cycleDate.year &&
-                        paymentDueDate!.month == cycleDate.month) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Please check the payment due date.',
-                          ),
-                        ),
-                      );
-                      return;
-                    }
-
-                    try {
-                      await database.saveCreditCardDueDate(
-                        accountId: card.id,
-                        year: cycleDate.year,
-                        month: cycleDate.month,
-                        billingDate: billingDate,
-                        paymentDueDate: paymentDueDate!,
-                        remind7DaysBefore: remind7Days,
-                        remind3DaysBefore: remind3Days,
-                        remindOnDueDate: remindOnDueDate,
-                      );
-
-                      if (!dialogContext.mounted) return;
-
-                      Navigator.pop(dialogContext);
-
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            existing == null
-                                ? 'Billing cycle saved successfully.'
-                                : 'Billing cycle updated successfully.',
-                          ),
-                        ),
-                      );
-                    } catch (e) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Could not save billing cycle: $e'),
-                        ),
-                      );
-                    }
-                  },
-                  child: const Text('Save'),
+                        )
+                      : const Text('Save'),
                 ),
               ],
             );
@@ -331,27 +393,27 @@ class CreditCardDueDatesPage extends StatelessWidget {
   }
 
   Future<void> _deleteDueDate(
-    BuildContext context,
-    CreditCardDueDate record,
+    CreditCardDueDate item,
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete Billing Cycle?'),
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Due Date?'),
         content: Text(
-          'Delete ${_monthName(record.month)} ${record.year} billing information?',
+          'Delete the ${_monthName(item.month)} '
+          '${item.year} due-date record?',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
+            onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
             ),
-            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Delete'),
           ),
         ],
@@ -361,319 +423,166 @@ class CreditCardDueDatesPage extends StatelessWidget {
     if (confirmed != true) return;
 
     try {
-      await database.deleteCreditCardDueDate(record.id);
+      await database.deleteCreditCardDueDate(item.id);
 
-      if (!context.mounted) return;
+      if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Billing cycle deleted successfully.'),
+          content: Text('Due-date record deleted.'),
         ),
       );
     } catch (e) {
-      if (!context.mounted) return;
+      if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not delete billing cycle: $e')),
+        SnackBar(
+          content: Text('Could not delete: $e'),
+          backgroundColor: Colors.red,
+        ),
       );
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: background,
-      appBar: AppBar(
-        title: const Text(
-          'Credit Card Due Dates',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            bottom: Radius.circular(25),
+  Widget _dateInfo({
+    required IconData icon,
+    required String title,
+    required String value,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            color: primary,
+            size: 20,
           ),
-        ),
-      ),
-      body: StreamBuilder<List<Account>>(
-        stream: database.watchCreditCards(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          if (snapshot.hasError) {
-            return const Center(
-              child: Text('Could not load credit cards.'),
-            );
-          }
-
-          final cards = snapshot.data ?? [];
-
-          if (cards.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'No credit cards found.\nAdd a credit card first.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: darkText,
-                    fontSize: 16,
-                  ),
-                ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                color: Colors.grey,
+                fontSize: 13,
               ),
-            );
-          }
-
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              const Text(
-                'Manage monthly billing cycles for each credit card.',
-                style: TextStyle(
-                  color: darkText,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              ...cards.map((card) {
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 14),
-                  elevation: 2,
-                  color: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: ExpansionTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: Color(0xFFE5F2ED),
-                      child: Icon(
-                        Icons.credit_card,
-                        color: primary,
-                      ),
-                    ),
-                    title: Text(
-                      card.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: darkText,
-                      ),
-                    ),
-                    subtitle: Text(
-                      card.bankName ?? 'Credit Card',
-                      style: const TextStyle(color: Colors.grey),
-                    ),
-                    childrenPadding: const EdgeInsets.fromLTRB(
-                      12,
-                      0,
-                      12,
-                      12,
-                    ),
-                    children: [
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: primary,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: () => _showDueDateDialog(
-                            context,
-                            card,
-                          ),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add Billing Cycle'),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-
-                      StreamBuilder<List<CreditCardDueDate>>(
-                        stream: database.watchCreditCardDueDates(card.id),
-                        builder: (context, dueSnapshot) {
-                          if (dueSnapshot.connectionState ==
-                              ConnectionState.waiting) {
-                            return const Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Center(
-                                child: CircularProgressIndicator(),
-                              ),
-                            );
-                          }
-
-                          if (dueSnapshot.hasError) {
-                            return const Padding(
-                              padding: EdgeInsets.all(12),
-                              child: Text(
-                                'Could not load billing cycles.',
-                              ),
-                            );
-                          }
-
-                          final records = dueSnapshot.data ?? [];
-
-                          if (records.isEmpty) {
-                            return const Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Text(
-                                'No billing cycles saved yet.',
-                                style: TextStyle(color: Colors.grey),
-                              ),
-                            );
-                          }
-
-                          return Column(
-                            children: records.map((record) {
-                              return Container(
-                                margin: const EdgeInsets.only(bottom: 10),
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: background,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: Colors.grey.shade200,
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            '${_monthName(record.month)} ${record.year}',
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 15,
-                                              color: darkText,
-                                            ),
-                                          ),
-                                        ),
-                                        IconButton(
-                                          tooltip: 'Edit',
-                                          visualDensity:
-                                              VisualDensity.compact,
-                                          onPressed: () =>
-                                              _showDueDateDialog(
-                                            context,
-                                            card,
-                                            existing: record,
-                                          ),
-                                          icon: const Icon(
-                                            Icons.edit,
-                                            color: primary,
-                                          ),
-                                        ),
-                                        IconButton(
-                                          tooltip: 'Delete',
-                                          visualDensity:
-                                              VisualDensity.compact,
-                                          onPressed: () => _deleteDueDate(
-                                            context,
-                                            record,
-                                          ),
-                                          icon: const Icon(
-                                            Icons.delete_outline,
-                                            color: Colors.red,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    _dateRow(
-                                      'Billing date',
-                                      _formatDate(record.billingDate),
-                                    ),
-                                    const SizedBox(height: 5),
-                                    _dateRow(
-                                      'Payment due',
-                                      _formatDate(record.paymentDueDate),
-                                      valueColor: Colors.red.shade700,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Wrap(
-                                      spacing: 6,
-                                      runSpacing: 5,
-                                      children: [
-                                        if (record.remind7DaysBefore)
-                                          _reminderChip('7 days before'),
-                                        if (record.remind3DaysBefore)
-                                          _reminderChip('3 days before'),
-                                        if (record.remindOnDueDate)
-                                          _reminderChip('On due date'),
-                                        if (!record.remind7DaysBefore &&
-                                            !record.remind3DaysBefore &&
-                                            !record.remindOnDueDate)
-                                          const Text(
-                                            'No reminders selected',
-                                            style: TextStyle(
-                                              color: Colors.grey,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }).toList(),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                );
-              }),
-            ],
-          );
-        },
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              color: darkText,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _dateRow(
-    String label,
-    String value, {
-    Color? valueColor,
-  }) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 105,
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: Colors.grey,
-              fontSize: 13,
+  Widget _dueDateCard(
+    Account card,
+    CreditCardDueDate item,
+  ) {
+    return Card(
+      elevation: 1,
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.calendar_month,
+                  color: primary,
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    '${_monthName(item.month)} ${item.year}',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: darkText,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Edit',
+                  onPressed: () {
+                    _showDueDateEditor(
+                      card: card,
+                      existing: item,
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.edit_outlined,
+                    color: primary,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Delete',
+                  onPressed: () => _deleteDueDate(item),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: Colors.red,
+                  ),
+                ),
+              ],
             ),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: TextStyle(
-              color: valueColor ?? darkText,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
+
+            const Divider(),
+
+            _dateInfo(
+              icon: Icons.receipt_long,
+              title: 'Billing Date',
+              value: _formatDate(item.billingDate),
             ),
-          ),
+
+            _dateInfo(
+              icon: Icons.event_available,
+              title: 'Payment Due Date',
+              value: _formatDate(item.paymentDueDate),
+            ),
+
+            const SizedBox(height: 8),
+
+            Wrap(
+              spacing: 7,
+              runSpacing: 7,
+              children: [
+                if (item.remind7DaysBefore)
+                  _reminderChip('7 days before'),
+                if (item.remind3DaysBefore)
+                  _reminderChip('3 days before'),
+                if (item.remindOnDueDate)
+                  _reminderChip('On due date'),
+                if (!item.remind7DaysBefore &&
+                    !item.remind3DaysBefore &&
+                    !item.remindOnDueDate)
+                  _reminderChip('No reminders selected'),
+              ],
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 
   Widget _reminderChip(String label) {
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 5,
+        horizontal: 10,
+        vertical: 6,
       ),
       decoration: BoxDecoration(
-        color: const Color(0xFFE5F2ED),
+        color: primary.withOpacity(0.10),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
@@ -683,6 +592,260 @@ class CreditCardDueDatesPage extends StatelessWidget {
           fontSize: 11,
           fontWeight: FontWeight.w600,
         ),
+      ),
+    );
+  }
+
+  Widget _buildSelectedCardContent(Account card) {
+    return StreamBuilder<List<CreditCardDueDate>>(
+      stream: database.watchCreditCardDueDates(card.id),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(
+            child: Text('Could not load due dates.'),
+          );
+        }
+
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(30),
+              child: CircularProgressIndicator(
+                color: primary,
+              ),
+            ),
+          );
+        }
+
+        final records = snapshot.data ?? [];
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  _showDueDateEditor(card: card);
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('Add Billing Cycle'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            const Text(
+              'Saved Billing Cycles',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: darkText,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            if (records.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Column(
+                  children: [
+                    Icon(
+                      Icons.event_note,
+                      size: 42,
+                      color: Colors.grey,
+                    ),
+                    SizedBox(height: 12),
+                    Text(
+                      'No billing cycles saved yet.',
+                      style: TextStyle(
+                        color: Colors.grey,
+                      ),
+                    ),
+                    SizedBox(height: 5),
+                    Text(
+                      'Tap Add Billing Cycle to get started.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.grey,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              ...records.map(
+                (item) => _dueDateCard(card, item),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: background,
+      appBar: AppBar(
+        backgroundColor: primary,
+        foregroundColor: Colors.white,
+        centerTitle: true,
+        title: const Text(
+          'Credit Card Due Dates',
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            bottom: Radius.circular(30),
+          ),
+        ),
+      ),
+      body: StreamBuilder<List<Account>>(
+        stream: database.watchCreditCards(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Center(
+              child: Text('Could not load credit cards.'),
+            );
+          }
+
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
+            return const Center(
+              child: CircularProgressIndicator(
+                color: primary,
+              ),
+            );
+          }
+
+          final cards = snapshot.data ?? [];
+
+          if (cards.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.credit_card,
+                      size: 55,
+                      color: Colors.grey,
+                    ),
+                    SizedBox(height: 14),
+                    Text(
+                      'No credit cards found.',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: darkText,
+                      ),
+                    ),
+                    SizedBox(height: 7),
+                    Text(
+                      'Add a credit card first from the Accounts page.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final validSelectedId = cards.any(
+            (card) => card.id == selectedCardId,
+          )
+              ? selectedCardId
+              : cards.first.id;
+
+          final selectedCard = cards.firstWhere(
+            (card) => card.id == validSelectedId,
+          );
+
+          if (selectedCardId != validSelectedId) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                setState(() {
+                  selectedCardId = validSelectedId;
+                });
+              }
+            });
+          }
+
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const Text(
+                'Select Credit Card',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: darkText,
+                ),
+              ),
+
+              const SizedBox(height: 9),
+
+              DropdownButtonFormField<int>(
+                value: validSelectedId,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: Colors.white,
+                  prefixIcon: const Icon(
+                    Icons.credit_card,
+                    color: primary,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+                items: cards.map((card) {
+                  return DropdownMenuItem<int>(
+                    value: card.id,
+                    child: Text(
+                      '${card.name} - ${card.bankName ?? ''}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() {
+                      selectedCardId = value;
+                    });
+                  }
+                },
+              ),
+
+              const SizedBox(height: 22),
+
+              _buildSelectedCardContent(selectedCard),
+            ],
+          );
+        },
       ),
     );
   }
