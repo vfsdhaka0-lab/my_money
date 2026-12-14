@@ -1,5 +1,5 @@
 
- // ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 
@@ -80,6 +80,8 @@ class _CreditCardDueDatesPageState
     CreditCardDueDate? existing,
   }) async {
     final now = DateTime.now();
+
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
 
     DateTime selectedCycle = existing == null
         ? DateTime(now.year, now.month, 1)
@@ -165,11 +167,13 @@ class _CreditCardDueDatesPageState
                   remindOnDueDate: remindOnDueDate,
                 );
 
-                if (!mounted) return;
+                if (!dialogContext.mounted) return;
 
                 Navigator.pop(dialogContext);
 
-                ScaffoldMessenger.of(this.context).showSnackBar(
+                if (!mounted) return;
+
+                scaffoldMessenger.showSnackBar(
                   const SnackBar(
                     content: Text(
                       'Credit card due date saved successfully.',
@@ -178,11 +182,15 @@ class _CreditCardDueDatesPageState
                   ),
                 );
               } catch (e) {
-                setDialogState(() {
-                  saving = false;
-                });
+                if (dialogContext.mounted) {
+                  setDialogState(() {
+                    saving = false;
+                  });
+                }
 
-                ScaffoldMessenger.of(this.context).showSnackBar(
+                if (!mounted) return;
+
+                scaffoldMessenger.showSnackBar(
                   SnackBar(
                     content: Text('Could not save: $e'),
                     backgroundColor: Colors.red,
