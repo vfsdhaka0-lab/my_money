@@ -11,6 +11,7 @@ import 'transfer_history_page.dart';
 import 'account_reconciliation_page.dart';
 import 'account_adjustment_history_page.dart';
 import 'credit_card_due_dates_page.dart';
+import 'credit_card_details_page.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage({super.key});
@@ -793,107 +794,118 @@ class AccountsPage extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(17),
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE9EFF8),
-                          borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(17),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => CreditCardDetailsPage(account: card),
+                  ),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE9EFF8),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(
+                            Icons.credit_card,
+                            color: Color(0xFF536D9B),
+                            size: 27,
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.credit_card,
-                          color: Color(0xFF536D9B),
-                          size: 27,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              card.name,
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w600,
-                                color: darkText,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                card.name,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w600,
+                                  color: darkText,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              card.bankName ?? 'Credit Card',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: Colors.black54,
+                              const SizedBox(height: 3),
+                              Text(
+                                card.bankName ?? 'Credit Card',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: Colors.black54,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      const Icon(
-                        Icons.verified_user_outlined,
-                        color: primary,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'Outstanding Balance',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Colors.black54,
+                        const Icon(
+                          Icons.verified_user_outlined,
+                          color: primary,
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    formatMoney(outstanding),
-                    style: const TextStyle(
-                      fontSize: 25,
-                      fontWeight: FontWeight.w700,
-                      color: darkText,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: usedPercentage,
-                      minHeight: 8,
-                      backgroundColor: const Color(0xFFE8EAE5),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        primary,
+                    const SizedBox(height: 18),
+                    const Text(
+                      'Outstanding Balance',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.black54,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _CardAmountInfo(
-                          label: 'Available Credit',
-                          amount: formatMoney(available),
-                          amountColor:
-                              available < 0 ? Colors.red : primary,
+                    const SizedBox(height: 4),
+                    Text(
+                      formatMoney(outstanding),
+                      style: const TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w700,
+                        color: darkText,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: usedPercentage,
+                        minHeight: 8,
+                        backgroundColor: const Color(0xFFE8EAE5),
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          primary,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _CardAmountInfo(
-                          label: 'Credit Limit',
-                          amount: formatMoney(card.creditLimitPaisa),
-                          amountColor: darkText,
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _CardAmountInfo(
+                            label: 'Available Credit',
+                            amount: formatMoney(available),
+                            amountColor:
+                                available < 0 ? Colors.red : primary,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _CardAmountInfo(
+                            label: 'Credit Limit',
+                            amount: formatMoney(card.creditLimitPaisa),
+                            amountColor: darkText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
