@@ -1,11 +1,10 @@
 
- // ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 
 import '../../core/database/app_database.dart';
 import '../../shared/database_instance.dart';
-import '../../core/utils/money_formatter.dart';
 import 'credit_card_due_dates_page.dart';
 import 'new_transfer_page.dart';
 
@@ -33,41 +32,35 @@ class _CreditCardDetailsPageState
   late String? clientId;
   late int rewardPoints;
 
-  bool isSaving = false;
-
   @override
   void initState() {
     super.initState();
-
     cardLastFour = widget.account.cardLastFour;
     clientId = widget.account.clientId;
     rewardPoints = widget.account.rewardPoints;
   }
 
-  String _money(int paisa) {
-    return '৳${(paisa / 100).toStringAsFixed(2)}';
-  }
+  String _money(int paisa) =>
+      '৳${(paisa / 100).toStringAsFixed(2)}';
 
-  String _date(DateTime date) {
-    return '${date.day.toString().padLeft(2, '0')}/'
-        '${date.month.toString().padLeft(2, '0')}/'
-        '${date.year}';
-  }
+  String _date(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}/'
+      '${date.month.toString().padLeft(2, '0')}/'
+      '${date.year}';
 
   Future<void> _openCardSettings() async {
-    final lastFourController = TextEditingController(
-      text: cardLastFour ?? '',
-    );
-
-    final clientIdController = TextEditingController(
-      text: clientId ?? '',
-    );
-
-    final rewardController = TextEditingController(
-      text: rewardPoints.toString(),
-    );
+    final lastFourController =
+        TextEditingController(text: cardLastFour ?? '');
+    final clientIdController =
+        TextEditingController(text: clientId ?? '');
+    final rewardController =
+        TextEditingController(text: rewardPoints.toString());
 
     final formKey = GlobalKey<FormState>();
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+
+    // This state belongs only to this dialog.
+    bool dialogIsSaving = false;
 
     final result = await showDialog<bool>(
       context: context,
@@ -156,33 +149,36 @@ class _CreditCardDetailsPageState
               ),
               actions: [
                 TextButton(
-                  onPressed: isSaving
+                  onPressed: dialogIsSaving
                       ? null
                       : () => Navigator.pop(dialogContext, false),
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
-                  onPressed: isSaving
+                  onPressed: dialogIsSaving
                       ? null
                       : () async {
                           if (!formKey.currentState!.validate()) {
                             return;
                           }
 
+                          final lastFour =
+                              lastFourController.text.trim();
+                          final newClientId =
+                              clientIdController.text.trim();
                           final points = int.parse(
                             rewardController.text.trim(),
                           );
 
                           setDialogState(() {
-                            isSaving = true;
+                            dialogIsSaving = true;
                           });
 
                           try {
                             await database.updateCreditCardDetails(
                               accountId: widget.account.id,
-                              cardLastFour:
-                                  lastFourController.text.trim(),
-                              clientId: clientIdController.text.trim(),
+                              cardLastFour: lastFour,
+                              clientId: newClientId,
                               rewardPoints: points,
                             );
 
@@ -193,11 +189,10 @@ class _CreditCardDetailsPageState
                             if (!dialogContext.mounted) return;
 
                             setDialogState(() {
-                              isSaving = false;
+                              dialogIsSaving = false;
                             });
 
-                            ScaffoldMessenger.of(dialogContext)
-                                .showSnackBar(
+                            scaffoldMessenger.showSnackBar(
                               SnackBar(
                                 content: Text(
                                   'Could not update card details: $e',
@@ -211,7 +206,7 @@ class _CreditCardDetailsPageState
                     backgroundColor: primary,
                     foregroundColor: Colors.white,
                   ),
-                  child: isSaving
+                  child: dialogIsSaving
                       ? const SizedBox(
                           height: 18,
                           width: 18,
@@ -229,27 +224,26 @@ class _CreditCardDetailsPageState
       },
     );
 
+    // Read the values before disposing the controllers.
+    final savedLastFour = lastFourController.text.trim();
+    final savedClientId = clientIdController.text.trim();
+    final savedRewardPoints =
+        int.tryParse(rewardController.text.trim()) ?? 0;
+
     lastFourController.dispose();
     clientIdController.dispose();
     rewardController.dispose();
 
     if (result == true && mounted) {
       setState(() {
-        cardLastFour = lastFourController.text.trim().isEmpty
-            ? null
-            : lastFourController.text.trim();
-
-        clientId = clientIdController.text.trim().isEmpty
-            ? null
-            : clientIdController.text.trim();
-
-        rewardPoints = int.tryParse(
-              rewardController.text.trim(),
-            ) ??
-            0;
+        cardLastFour =
+            savedLastFour.isEmpty ? null : savedLastFour;
+        clientId =
+            savedClientId.isEmpty ? null : savedClientId;
+        rewardPoints = savedRewardPoints;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      scaffoldMessenger.showSnackBar(
         const SnackBar(
           content: Text('Card details updated successfully.'),
           backgroundColor: primary,
@@ -291,11 +285,7 @@ class _CreditCardDetailsPageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            color: color ?? primary,
-            size: 22,
-          ),
+          Icon(icon, color: color ?? primary, size: 22),
           const SizedBox(height: 10),
           Text(
             title,
@@ -504,9 +494,7 @@ class _CreditCardDetailsPageState
                 value: used,
                 minHeight: 10,
                 backgroundColor: Colors.grey.shade200,
-                color: used >= 0.8
-                    ? Colors.orange
-                    : primary,
+                color: used >= 0.8 ? Colors.orange : primary,
               ),
             ),
           ],
@@ -645,9 +633,7 @@ class _CreditCardDetailsPageState
             .where((item) => item.accountId == widget.account.id)
             .toList();
 
-        transactions.sort(
-          (a, b) => b.date.compareTo(a.date),
-        );
+        transactions.sort((a, b) => b.date.compareTo(a.date));
 
         return StreamBuilder<List<Transfer>>(
           stream: database.watchTransfers(),
@@ -674,9 +660,7 @@ class _CreditCardDetailsPageState
                 )
                 .toList();
 
-            transfers.sort(
-              (a, b) => b.date.compareTo(a.date),
-            );
+            transfers.sort((a, b) => b.date.compareTo(a.date));
 
             if (transactions.isEmpty && transfers.isEmpty) {
               return const Center(
@@ -715,22 +699,20 @@ class _CreditCardDetailsPageState
               ),
             ];
 
-            entries.sort(
-              (a, b) => b.date.compareTo(a.date),
-            );
+            entries.sort((a, b) => b.date.compareTo(a.date));
 
             return ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: entries.length,
-              separatorBuilder: (_, __) =>
-                  const Divider(height: 1),
+              separatorBuilder: (_, __) => const Divider(height: 1),
               itemBuilder: (context, index) {
                 final entry = entries[index];
 
                 if (entry.transaction != null) {
                   final item = entry.transaction!;
-                  final isRefund = item.type.toLowerCase() == 'income';
+                  final isRefund =
+                      item.type.toLowerCase() == 'income';
 
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -754,7 +736,8 @@ class _CreditCardDetailsPageState
                     ),
                     subtitle: Text(_date(item.date)),
                     trailing: Text(
-                      '${isRefund ? '+' : '-'}${_money(item.amountPaisa)}',
+                      '${isRefund ? '+' : '-'}'
+                      '${_money(item.amountPaisa)}',
                       style: TextStyle(
                         color: isRefund ? Colors.green : Colors.red,
                         fontWeight: FontWeight.bold,
@@ -764,17 +747,16 @@ class _CreditCardDetailsPageState
                 }
 
                 final item = entry.transfer!;
-                final isAdvance = item.transferType == 'cashAdvance';
+                final isAdvance =
+                    item.transferType == 'cashAdvance';
 
                 final title = isAdvance
                     ? 'Cash Advance'
                     : 'Credit Card Bill Payment';
 
-                final amount = isAdvance
-                    ? item.amountPaisa +
-                        item.cashAdvanceFeePaisa +
-                        item.interestPaisa
-                    : item.amountPaisa;
+                // Cash advance charges appear separately as a
+                // Fund Transfer Fee transaction.
+                final amount = item.amountPaisa;
 
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -891,6 +873,7 @@ class _CreditCardDetailsPageState
             ),
           ),
           bottom: const TabBar(
+            dividerColor: Colors.transparent,
             indicatorColor: accent,
             indicatorWeight: 3,
             labelColor: Colors.white,
