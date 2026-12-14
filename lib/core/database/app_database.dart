@@ -38,7 +38,7 @@ class AppDatabase extends _$AppDatabase {
       : super(_openConnection(databasePath));
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   // =====================================
   // DATABASE MIGRATION
@@ -130,6 +130,23 @@ class AppDatabase extends _$AppDatabase {
             );
 
             await m.createTable(creditCardDueDates);
+          }
+
+          if (from < 10) {
+            await m.addColumn(
+              accounts,
+              accounts.cardLastFour,
+            );
+
+            await m.addColumn(
+              accounts,
+              accounts.clientId,
+            );
+
+            await m.addColumn(
+              accounts,
+              accounts.rewardPoints,
+            );
           }
         },
       );
@@ -284,6 +301,9 @@ class AppDatabase extends _$AppDatabase {
     String accountType = 'regular',
     String? bankName,
     int creditLimitPaisa = 0,
+    String? cardLastFour,
+    String? clientId,
+    int rewardPoints = 0,
   }) async {
     if (name.trim().isEmpty) {
       throw ArgumentError('Account name cannot be empty.');
@@ -298,6 +318,22 @@ class AppDatabase extends _$AppDatabase {
     if (accountType != 'regular' &&
         accountType != 'creditCard') {
       throw ArgumentError('Invalid account type.');
+    }
+
+    final normalizedLastFour = cardLastFour?.trim();
+
+    if (normalizedLastFour != null &&
+        normalizedLastFour.isNotEmpty &&
+        !RegExp(r'^\d{4}$').hasMatch(normalizedLastFour)) {
+      throw ArgumentError(
+        'Enter only the last four digits of the card number.',
+      );
+    }
+
+    if (rewardPoints < 0) {
+      throw ArgumentError(
+        'Reward points cannot be negative.',
+      );
     }
 
     if (accountType == 'creditCard') {
@@ -325,8 +361,78 @@ class AppDatabase extends _$AppDatabase {
         name: name.trim(),
         accountType: Value(accountType),
         bankName: Value(bankName?.trim()),
+        cardLastFour: Value(
+          normalizedLastFour == null ||
+                  normalizedLastFour.isEmpty
+              ? null
+              : normalizedLastFour,
+        ),
+        clientId: Value(
+          clientId == null || clientId.trim().isEmpty
+              ? null
+              : clientId.trim(),
+        ),
+        rewardPoints: Value(rewardPoints),
         creditLimitPaisa: Value(creditLimitPaisa),
         openingBalancePaisa: Value(openingBalancePaisa),
+      ),
+    );
+  }
+
+  // EDIT CREDIT CARD DETAILS.
+  // Only the last four digits are stored.
+  Future<void> updateCreditCardDetails({
+    required int accountId,
+    String? cardLastFour,
+    String? clientId,
+    required int rewardPoints,
+  }) async {
+    final normalizedLastFour = cardLastFour?.trim();
+
+    if (normalizedLastFour != null &&
+        normalizedLastFour.isNotEmpty &&
+        !RegExp(r'^\d{4}$').hasMatch(normalizedLastFour)) {
+      throw ArgumentError(
+        'Enter only the last four digits of the card number.',
+      );
+    }
+
+    if (rewardPoints < 0) {
+      throw ArgumentError(
+        'Reward points cannot be negative.',
+      );
+    }
+
+    final account = await (select(accounts)
+          ..where((a) => a.id.equals(accountId)))
+        .getSingleOrNull();
+
+    if (account == null ||
+        account.accountType != 'creditCard') {
+      throw StateError(
+        'Credit card account not found.',
+      );
+    }
+
+    final normalizedClientId = clientId?.trim();
+
+    await (update(accounts)
+          ..where((a) => a.id.equals(accountId)))
+        .write(
+      AccountsCompanion(
+        cardLastFour: Value(
+          normalizedLastFour == null ||
+                  normalizedLastFour.isEmpty
+              ? null
+              : normalizedLastFour,
+        ),
+        clientId: Value(
+          normalizedClientId == null ||
+                  normalizedClientId.isEmpty
+              ? null
+              : normalizedClientId,
+        ),
+        rewardPoints: Value(rewardPoints),
       ),
     );
   }
