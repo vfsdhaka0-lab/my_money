@@ -53,6 +53,40 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _cardLastFourMeta = const VerificationMeta(
+    'cardLastFour',
+  );
+  @override
+  late final GeneratedColumn<String> cardLastFour = GeneratedColumn<String>(
+    'card_last_four',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _clientIdMeta = const VerificationMeta(
+    'clientId',
+  );
+  @override
+  late final GeneratedColumn<String> clientId = GeneratedColumn<String>(
+    'client_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rewardPointsMeta = const VerificationMeta(
+    'rewardPoints',
+  );
+  @override
+  late final GeneratedColumn<int> rewardPoints = GeneratedColumn<int>(
+    'reward_points',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _creditLimitPaisaMeta = const VerificationMeta(
     'creditLimitPaisa',
   );
@@ -121,6 +155,9 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
     name,
     accountType,
     bankName,
+    cardLastFour,
+    clientId,
+    rewardPoints,
     creditLimitPaisa,
     openingBalancePaisa,
     currency,
@@ -163,6 +200,30 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
       context.handle(
         _bankNameMeta,
         bankName.isAcceptableOrUnknown(data['bank_name']!, _bankNameMeta),
+      );
+    }
+    if (data.containsKey('card_last_four')) {
+      context.handle(
+        _cardLastFourMeta,
+        cardLastFour.isAcceptableOrUnknown(
+          data['card_last_four']!,
+          _cardLastFourMeta,
+        ),
+      );
+    }
+    if (data.containsKey('client_id')) {
+      context.handle(
+        _clientIdMeta,
+        clientId.isAcceptableOrUnknown(data['client_id']!, _clientIdMeta),
+      );
+    }
+    if (data.containsKey('reward_points')) {
+      context.handle(
+        _rewardPointsMeta,
+        rewardPoints.isAcceptableOrUnknown(
+          data['reward_points']!,
+          _rewardPointsMeta,
+        ),
       );
     }
     if (data.containsKey('credit_limit_paisa')) {
@@ -226,6 +287,18 @@ class $AccountsTable extends Accounts with TableInfo<$AccountsTable, Account> {
         DriftSqlType.string,
         data['${effectivePrefix}bank_name'],
       ),
+      cardLastFour: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}card_last_four'],
+      ),
+      clientId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}client_id'],
+      ),
+      rewardPoints: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reward_points'],
+      )!,
       creditLimitPaisa: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}credit_limit_paisa'],
@@ -260,6 +333,9 @@ class Account extends DataClass implements Insertable<Account> {
   final String name;
   final String accountType;
   final String? bankName;
+  final String? cardLastFour;
+  final String? clientId;
+  final int rewardPoints;
   final int creditLimitPaisa;
   final int openingBalancePaisa;
   final String currency;
@@ -270,6 +346,9 @@ class Account extends DataClass implements Insertable<Account> {
     required this.name,
     required this.accountType,
     this.bankName,
+    this.cardLastFour,
+    this.clientId,
+    required this.rewardPoints,
     required this.creditLimitPaisa,
     required this.openingBalancePaisa,
     required this.currency,
@@ -285,6 +364,13 @@ class Account extends DataClass implements Insertable<Account> {
     if (!nullToAbsent || bankName != null) {
       map['bank_name'] = Variable<String>(bankName);
     }
+    if (!nullToAbsent || cardLastFour != null) {
+      map['card_last_four'] = Variable<String>(cardLastFour);
+    }
+    if (!nullToAbsent || clientId != null) {
+      map['client_id'] = Variable<String>(clientId);
+    }
+    map['reward_points'] = Variable<int>(rewardPoints);
     map['credit_limit_paisa'] = Variable<int>(creditLimitPaisa);
     map['opening_balance_paisa'] = Variable<int>(openingBalancePaisa);
     map['currency'] = Variable<String>(currency);
@@ -301,6 +387,13 @@ class Account extends DataClass implements Insertable<Account> {
       bankName: bankName == null && nullToAbsent
           ? const Value.absent()
           : Value(bankName),
+      cardLastFour: cardLastFour == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cardLastFour),
+      clientId: clientId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(clientId),
+      rewardPoints: Value(rewardPoints),
       creditLimitPaisa: Value(creditLimitPaisa),
       openingBalancePaisa: Value(openingBalancePaisa),
       currency: Value(currency),
@@ -319,6 +412,9 @@ class Account extends DataClass implements Insertable<Account> {
       name: serializer.fromJson<String>(json['name']),
       accountType: serializer.fromJson<String>(json['accountType']),
       bankName: serializer.fromJson<String?>(json['bankName']),
+      cardLastFour: serializer.fromJson<String?>(json['cardLastFour']),
+      clientId: serializer.fromJson<String?>(json['clientId']),
+      rewardPoints: serializer.fromJson<int>(json['rewardPoints']),
       creditLimitPaisa: serializer.fromJson<int>(json['creditLimitPaisa']),
       openingBalancePaisa: serializer.fromJson<int>(
         json['openingBalancePaisa'],
@@ -336,6 +432,9 @@ class Account extends DataClass implements Insertable<Account> {
       'name': serializer.toJson<String>(name),
       'accountType': serializer.toJson<String>(accountType),
       'bankName': serializer.toJson<String?>(bankName),
+      'cardLastFour': serializer.toJson<String?>(cardLastFour),
+      'clientId': serializer.toJson<String?>(clientId),
+      'rewardPoints': serializer.toJson<int>(rewardPoints),
       'creditLimitPaisa': serializer.toJson<int>(creditLimitPaisa),
       'openingBalancePaisa': serializer.toJson<int>(openingBalancePaisa),
       'currency': serializer.toJson<String>(currency),
@@ -349,6 +448,9 @@ class Account extends DataClass implements Insertable<Account> {
     String? name,
     String? accountType,
     Value<String?> bankName = const Value.absent(),
+    Value<String?> cardLastFour = const Value.absent(),
+    Value<String?> clientId = const Value.absent(),
+    int? rewardPoints,
     int? creditLimitPaisa,
     int? openingBalancePaisa,
     String? currency,
@@ -359,6 +461,9 @@ class Account extends DataClass implements Insertable<Account> {
     name: name ?? this.name,
     accountType: accountType ?? this.accountType,
     bankName: bankName.present ? bankName.value : this.bankName,
+    cardLastFour: cardLastFour.present ? cardLastFour.value : this.cardLastFour,
+    clientId: clientId.present ? clientId.value : this.clientId,
+    rewardPoints: rewardPoints ?? this.rewardPoints,
     creditLimitPaisa: creditLimitPaisa ?? this.creditLimitPaisa,
     openingBalancePaisa: openingBalancePaisa ?? this.openingBalancePaisa,
     currency: currency ?? this.currency,
@@ -373,6 +478,13 @@ class Account extends DataClass implements Insertable<Account> {
           ? data.accountType.value
           : this.accountType,
       bankName: data.bankName.present ? data.bankName.value : this.bankName,
+      cardLastFour: data.cardLastFour.present
+          ? data.cardLastFour.value
+          : this.cardLastFour,
+      clientId: data.clientId.present ? data.clientId.value : this.clientId,
+      rewardPoints: data.rewardPoints.present
+          ? data.rewardPoints.value
+          : this.rewardPoints,
       creditLimitPaisa: data.creditLimitPaisa.present
           ? data.creditLimitPaisa.value
           : this.creditLimitPaisa,
@@ -392,6 +504,9 @@ class Account extends DataClass implements Insertable<Account> {
           ..write('name: $name, ')
           ..write('accountType: $accountType, ')
           ..write('bankName: $bankName, ')
+          ..write('cardLastFour: $cardLastFour, ')
+          ..write('clientId: $clientId, ')
+          ..write('rewardPoints: $rewardPoints, ')
           ..write('creditLimitPaisa: $creditLimitPaisa, ')
           ..write('openingBalancePaisa: $openingBalancePaisa, ')
           ..write('currency: $currency, ')
@@ -407,6 +522,9 @@ class Account extends DataClass implements Insertable<Account> {
     name,
     accountType,
     bankName,
+    cardLastFour,
+    clientId,
+    rewardPoints,
     creditLimitPaisa,
     openingBalancePaisa,
     currency,
@@ -421,6 +539,9 @@ class Account extends DataClass implements Insertable<Account> {
           other.name == this.name &&
           other.accountType == this.accountType &&
           other.bankName == this.bankName &&
+          other.cardLastFour == this.cardLastFour &&
+          other.clientId == this.clientId &&
+          other.rewardPoints == this.rewardPoints &&
           other.creditLimitPaisa == this.creditLimitPaisa &&
           other.openingBalancePaisa == this.openingBalancePaisa &&
           other.currency == this.currency &&
@@ -433,6 +554,9 @@ class AccountsCompanion extends UpdateCompanion<Account> {
   final Value<String> name;
   final Value<String> accountType;
   final Value<String?> bankName;
+  final Value<String?> cardLastFour;
+  final Value<String?> clientId;
+  final Value<int> rewardPoints;
   final Value<int> creditLimitPaisa;
   final Value<int> openingBalancePaisa;
   final Value<String> currency;
@@ -443,6 +567,9 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     this.name = const Value.absent(),
     this.accountType = const Value.absent(),
     this.bankName = const Value.absent(),
+    this.cardLastFour = const Value.absent(),
+    this.clientId = const Value.absent(),
+    this.rewardPoints = const Value.absent(),
     this.creditLimitPaisa = const Value.absent(),
     this.openingBalancePaisa = const Value.absent(),
     this.currency = const Value.absent(),
@@ -454,6 +581,9 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     required String name,
     this.accountType = const Value.absent(),
     this.bankName = const Value.absent(),
+    this.cardLastFour = const Value.absent(),
+    this.clientId = const Value.absent(),
+    this.rewardPoints = const Value.absent(),
     this.creditLimitPaisa = const Value.absent(),
     this.openingBalancePaisa = const Value.absent(),
     this.currency = const Value.absent(),
@@ -465,6 +595,9 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     Expression<String>? name,
     Expression<String>? accountType,
     Expression<String>? bankName,
+    Expression<String>? cardLastFour,
+    Expression<String>? clientId,
+    Expression<int>? rewardPoints,
     Expression<int>? creditLimitPaisa,
     Expression<int>? openingBalancePaisa,
     Expression<String>? currency,
@@ -476,6 +609,9 @@ class AccountsCompanion extends UpdateCompanion<Account> {
       if (name != null) 'name': name,
       if (accountType != null) 'account_type': accountType,
       if (bankName != null) 'bank_name': bankName,
+      if (cardLastFour != null) 'card_last_four': cardLastFour,
+      if (clientId != null) 'client_id': clientId,
+      if (rewardPoints != null) 'reward_points': rewardPoints,
       if (creditLimitPaisa != null) 'credit_limit_paisa': creditLimitPaisa,
       if (openingBalancePaisa != null)
         'opening_balance_paisa': openingBalancePaisa,
@@ -490,6 +626,9 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     Value<String>? name,
     Value<String>? accountType,
     Value<String?>? bankName,
+    Value<String?>? cardLastFour,
+    Value<String?>? clientId,
+    Value<int>? rewardPoints,
     Value<int>? creditLimitPaisa,
     Value<int>? openingBalancePaisa,
     Value<String>? currency,
@@ -501,6 +640,9 @@ class AccountsCompanion extends UpdateCompanion<Account> {
       name: name ?? this.name,
       accountType: accountType ?? this.accountType,
       bankName: bankName ?? this.bankName,
+      cardLastFour: cardLastFour ?? this.cardLastFour,
+      clientId: clientId ?? this.clientId,
+      rewardPoints: rewardPoints ?? this.rewardPoints,
       creditLimitPaisa: creditLimitPaisa ?? this.creditLimitPaisa,
       openingBalancePaisa: openingBalancePaisa ?? this.openingBalancePaisa,
       currency: currency ?? this.currency,
@@ -523,6 +665,15 @@ class AccountsCompanion extends UpdateCompanion<Account> {
     }
     if (bankName.present) {
       map['bank_name'] = Variable<String>(bankName.value);
+    }
+    if (cardLastFour.present) {
+      map['card_last_four'] = Variable<String>(cardLastFour.value);
+    }
+    if (clientId.present) {
+      map['client_id'] = Variable<String>(clientId.value);
+    }
+    if (rewardPoints.present) {
+      map['reward_points'] = Variable<int>(rewardPoints.value);
     }
     if (creditLimitPaisa.present) {
       map['credit_limit_paisa'] = Variable<int>(creditLimitPaisa.value);
@@ -549,6 +700,9 @@ class AccountsCompanion extends UpdateCompanion<Account> {
           ..write('name: $name, ')
           ..write('accountType: $accountType, ')
           ..write('bankName: $bankName, ')
+          ..write('cardLastFour: $cardLastFour, ')
+          ..write('clientId: $clientId, ')
+          ..write('rewardPoints: $rewardPoints, ')
           ..write('creditLimitPaisa: $creditLimitPaisa, ')
           ..write('openingBalancePaisa: $openingBalancePaisa, ')
           ..write('currency: $currency, ')
@@ -5485,6 +5639,9 @@ typedef $$AccountsTableCreateCompanionBuilder = AccountsCompanion Function({
   required String name,
   Value<String> accountType,
   Value<String?> bankName,
+  Value<String?> cardLastFour,
+  Value<String?> clientId,
+  Value<int> rewardPoints,
   Value<int> creditLimitPaisa,
   Value<int> openingBalancePaisa,
   Value<String> currency,
@@ -5496,6 +5653,9 @@ typedef $$AccountsTableUpdateCompanionBuilder = AccountsCompanion Function({
   Value<String> name,
   Value<String> accountType,
   Value<String?> bankName,
+  Value<String?> cardLastFour,
+  Value<String?> clientId,
+  Value<int> rewardPoints,
   Value<int> creditLimitPaisa,
   Value<int> openingBalancePaisa,
   Value<String> currency,
@@ -5529,6 +5689,21 @@ class $$AccountsTableFilterComposer
 
   ColumnFilters<String> get bankName => $composableBuilder(
     column: $table.bankName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cardLastFour => $composableBuilder(
+    column: $table.cardLastFour,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get clientId => $composableBuilder(
+    column: $table.clientId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get rewardPoints => $composableBuilder(
+    column: $table.rewardPoints,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5587,6 +5762,21 @@ class $$AccountsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get cardLastFour => $composableBuilder(
+    column: $table.cardLastFour,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get clientId => $composableBuilder(
+    column: $table.clientId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get rewardPoints => $composableBuilder(
+    column: $table.rewardPoints,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get creditLimitPaisa => $composableBuilder(
     column: $table.creditLimitPaisa,
     builder: (column) => ColumnOrderings(column),
@@ -5635,6 +5825,19 @@ class $$AccountsTableAnnotationComposer
 
   GeneratedColumn<String> get bankName =>
       $composableBuilder(column: $table.bankName, builder: (column) => column);
+
+  GeneratedColumn<String> get cardLastFour => $composableBuilder(
+    column: $table.cardLastFour,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get clientId =>
+      $composableBuilder(column: $table.clientId, builder: (column) => column);
+
+  GeneratedColumn<int> get rewardPoints => $composableBuilder(
+    column: $table.rewardPoints,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<int> get creditLimitPaisa => $composableBuilder(
     column: $table.creditLimitPaisa,
@@ -5688,6 +5891,9 @@ class $$AccountsTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String> accountType = const Value.absent(),
                 Value<String?> bankName = const Value.absent(),
+                Value<String?> cardLastFour = const Value.absent(),
+                Value<String?> clientId = const Value.absent(),
+                Value<int> rewardPoints = const Value.absent(),
                 Value<int> creditLimitPaisa = const Value.absent(),
                 Value<int> openingBalancePaisa = const Value.absent(),
                 Value<String> currency = const Value.absent(),
@@ -5698,6 +5904,9 @@ class $$AccountsTableTableManager
                 name: name,
                 accountType: accountType,
                 bankName: bankName,
+                cardLastFour: cardLastFour,
+                clientId: clientId,
+                rewardPoints: rewardPoints,
                 creditLimitPaisa: creditLimitPaisa,
                 openingBalancePaisa: openingBalancePaisa,
                 currency: currency,
@@ -5710,6 +5919,9 @@ class $$AccountsTableTableManager
                 required String name,
                 Value<String> accountType = const Value.absent(),
                 Value<String?> bankName = const Value.absent(),
+                Value<String?> cardLastFour = const Value.absent(),
+                Value<String?> clientId = const Value.absent(),
+                Value<int> rewardPoints = const Value.absent(),
                 Value<int> creditLimitPaisa = const Value.absent(),
                 Value<int> openingBalancePaisa = const Value.absent(),
                 Value<String> currency = const Value.absent(),
@@ -5720,6 +5932,9 @@ class $$AccountsTableTableManager
                 name: name,
                 accountType: accountType,
                 bankName: bankName,
+                cardLastFour: cardLastFour,
+                clientId: clientId,
+                rewardPoints: rewardPoints,
                 creditLimitPaisa: creditLimitPaisa,
                 openingBalancePaisa: openingBalancePaisa,
                 currency: currency,
