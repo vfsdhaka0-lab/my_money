@@ -1357,7 +1357,6 @@ class _ReportsPageState extends State<ReportsPage> {
     int grossExpense = 0;
     int refundTotal = 0;
 
-    final netExpense = 0;
 
     final totalAdjustments =
         _totalBalanceAdjustments(accountAdjustments);
