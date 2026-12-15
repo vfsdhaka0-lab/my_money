@@ -522,7 +522,7 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
-  Future<void> saveCreditCardDueDate({
+  Future<int> saveCreditCardDueDate({
     required int accountId,
     required int year,
     required int month,
@@ -577,20 +577,22 @@ class AppDatabase extends _$AppDatabase {
             remindOnDueDate: Value(remindOnDueDate),
           ),
         );
-      } else {
-        await into(creditCardDueDates).insert(
-          CreditCardDueDatesCompanion.insert(
-            accountId: accountId,
-            year: year,
-            month: month,
-            billingDate: Value(billingDate),
-            paymentDueDate: paymentDueDate,
-            remind7DaysBefore: Value(remind7DaysBefore),
-            remind3DaysBefore: Value(remind3DaysBefore),
-            remindOnDueDate: Value(remindOnDueDate),
-          ),
-        );
+
+        return existing.id;
       }
+
+      return into(creditCardDueDates).insert(
+        CreditCardDueDatesCompanion.insert(
+          accountId: accountId,
+          year: year,
+          month: month,
+          billingDate: Value(billingDate),
+          paymentDueDate: paymentDueDate,
+          remind7DaysBefore: Value(remind7DaysBefore),
+          remind3DaysBefore: Value(remind3DaysBefore),
+          remindOnDueDate: Value(remindOnDueDate),
+        ),
+      );
     });
   }
 
