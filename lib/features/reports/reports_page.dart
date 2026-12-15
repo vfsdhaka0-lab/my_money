@@ -852,7 +852,9 @@ class _ReportsPageState extends State<ReportsPage> {
 
   Future<void> _exportPdf({
     required int totalIncome,
-    required int totalExpense,
+    required int grossExpense,
+    required int refundTotal,
+    required int netExpense,
     required int totalAdjustments,
     required List sortedCategories,
     required Map<int, String> categoryNames,
@@ -870,7 +872,7 @@ class _ReportsPageState extends State<ReportsPage> {
   }) async {
     final document = pw.Document();
 
-    final netIncome = totalIncome - totalExpense;
+    final netIncome = totalIncome - netExpense;
 
     final accountRows = accounts.map((account) {
       final balance = _accountBalance(
@@ -1009,7 +1011,8 @@ class _ReportsPageState extends State<ReportsPage> {
     }
 
     if (totalIncome != 0 ||
-        totalExpense != 0 ||
+        grossExpense != 0 ||
+        refundTotal != 0 ||
         totalAdjustments != 0) {
       sections.addAll([
         pw.Text(
@@ -1025,9 +1028,13 @@ class _ReportsPageState extends State<ReportsPage> {
           data: [
             if (totalIncome != 0)
               ['Total Income', _pdfMoney(totalIncome)],
-            if (totalExpense != 0)
-              ['Total Expenses', _pdfMoney(totalExpense)],
-            if (totalIncome != 0 || totalExpense != 0)
+            if (grossExpense != 0)
+              ['Gross Expenses', _pdfMoney(grossExpense)],
+            if (refundTotal != 0)
+              ['Credit Card Refunds', _pdfMoney(-refundTotal)],
+            if (grossExpense != 0 || refundTotal != 0)
+              ['Net Expenses', _pdfMoney(netExpense)],
+            if (totalIncome != 0 || netExpense != 0)
               ['Net Income', _pdfMoney(netIncome)],
             if (totalAdjustments != 0)
               ['Balance Adjustments', _pdfMoney(totalAdjustments)],
@@ -1114,7 +1121,7 @@ class _ReportsPageState extends State<ReportsPage> {
 
             final percentage = categoryBreakdownTotal == 0
                 ? 0.0
-                : entry.value.abs() /
+                : (entry.value as int) /
                     categoryBreakdownTotal *
                     100;
 
@@ -1347,7 +1354,10 @@ class _ReportsPageState extends State<ReportsPage> {
         .toList();
 
     int totalIncome = 0;
-    int totalExpense = 0;
+    int grossExpense = 0;
+    int refundTotal = 0;
+
+    final netExpense = 0;
 
     final totalAdjustments =
         _totalBalanceAdjustments(accountAdjustments);
@@ -1392,9 +1402,6 @@ class _ReportsPageState extends State<ReportsPage> {
 
       final account = accountById[transaction.accountId];
 
-      // Normalize stored values before comparing them.
-      // This handles values such as 'Expense', 'EXPENSE',
-      // and ' expense ' consistently.
       final transactionType =
           transaction.type.toString().trim().toLowerCase();
 
@@ -1406,20 +1413,16 @@ class _ReportsPageState extends State<ReportsPage> {
       if (transactionType == 'income') {
         if (isCreditCard) {
           // Credit card refunds reduce expenses.
+          // They are shown separately and excluded from categories.
           final amount = transaction.amountPaisa as int;
 
-          totalExpense -= amount;
+          refundTotal += amount;
 
           addMonthlyAmount(
             transaction.date,
             'expense',
             -amount,
           );
-
-          categoryTotals[-1] =
-              (categoryTotals[-1] ?? 0) - amount;
-
-          categoryNames[-1] = 'Credit Card Refunds';
         } else {
           // Regular income counts only the amount actually received.
           final amount = transaction.paidAmountPaisa as int;
@@ -1433,16 +1436,12 @@ class _ReportsPageState extends State<ReportsPage> {
           );
         }
       } else if (transactionType == 'expense') {
-        // IMPORTANT:
-        // Count the FULL purchase amount, not paidAmountPaisa.
-        // This includes fully due purchases where paidAmountPaisa
-        // is zero.
-        //
-        // Later due payments are not added here because the full
-        // expense was already counted on the purchase date.
+        // Count the FULL purchase amount, including fully due purchases.
+        // Later due payments are not added here because the full expense
+        // was already counted on the purchase date.
         final amount = transaction.amountPaisa as int;
 
-        totalExpense += amount;
+        grossExpense += amount;
 
         addMonthlyAmount(
           transaction.date,
@@ -1455,11 +1454,17 @@ class _ReportsPageState extends State<ReportsPage> {
         if (categoryId != null) {
           categoryTotals[categoryId] =
               (categoryTotals[categoryId] ?? 0) + amount;
+        } else {
+          categoryTotals[-2] =
+              (categoryTotals[-2] ?? 0) + amount;
+
+          categoryNames[-2] = 'Uncategorized';
         }
       }
     }
 
-    final netBalance = totalIncome - totalExpense;
+    final calculatedNetExpense = grossExpense - refundTotal;
+    final netBalance = totalIncome - calculatedNetExpense;
 
     final borrowLendMovements = _borrowLendCashMovements(
       borrowLends: borrowLends,
@@ -1492,12 +1497,16 @@ class _ReportsPageState extends State<ReportsPage> {
       type: 'lend',
     );
 
-    final sortedCategories = categoryTotals.entries.toList()
-      ..sort((a, b) => b.value.abs().compareTo(a.value.abs()));
+    // Only positive gross expenses are included in category percentages.
+    // Refunds are not categories and do not affect this denominator.
+    final sortedCategories = categoryTotals.entries
+        .where((entry) => entry.value > 0)
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
 
-    final categoryBreakdownTotal = categoryTotals.values.fold<int>(
+    final categoryBreakdownTotal = sortedCategories.fold<int>(
       0,
-      (total, amount) => total + amount.abs(),
+      (total, entry) => total + entry.value,
     );
 
     final sortedMonths = monthlyTotals.keys.toList()..sort();
@@ -1651,7 +1660,9 @@ class _ReportsPageState extends State<ReportsPage> {
               try {
                 await _exportPdf(
                   totalIncome: totalIncome,
-                  totalExpense: totalExpense,
+                  grossExpense: grossExpense,
+                  refundTotal: refundTotal,
+                  netExpense: calculatedNetExpense,
                   totalAdjustments: totalAdjustments,
                   sortedCategories: sortedCategories,
                   categoryNames: categoryNames,
@@ -1701,10 +1712,30 @@ class _ReportsPageState extends State<ReportsPage> {
             ),
             const SizedBox(width: 10),
             _summaryCard(
-              title: 'Expenses',
-              amount: formatMoney(totalExpense),
+              title: 'Gross Expenses',
+              amount: formatMoney(grossExpense),
               color: Colors.red,
               icon: Icons.arrow_upward_rounded,
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 10),
+
+        Row(
+          children: [
+            _summaryCard(
+              title: 'Card Refunds',
+              amount: formatMoney(refundTotal),
+              color: Colors.green,
+              icon: Icons.replay_rounded,
+            ),
+            const SizedBox(width: 10),
+            _summaryCard(
+              title: 'Net Expenses',
+              amount: formatMoney(calculatedNetExpense),
+              color: Colors.deepOrange,
+              icon: Icons.receipt_long_outlined,
             ),
           ],
         ),
@@ -1872,11 +1903,9 @@ class _ReportsPageState extends State<ReportsPage> {
 
             final percentage = categoryBreakdownTotal == 0
                 ? 0.0
-                : entry.value.abs() / categoryBreakdownTotal;
+                : entry.value / categoryBreakdownTotal;
 
             final barValue = percentage.clamp(0.0, 1.0);
-
-            final isRefund = entry.value < 0;
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 15),
@@ -1895,9 +1924,8 @@ class _ReportsPageState extends State<ReportsPage> {
                       ),
                       Text(
                         formatMoney(entry.value),
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontWeight: FontWeight.w600,
-                          color: isRefund ? Colors.green : null,
                         ),
                       ),
                     ],
@@ -1911,15 +1939,14 @@ class _ReportsPageState extends State<ReportsPage> {
                       backgroundColor:
                           Colors.grey.withOpacity(0.15),
                       valueColor:
-                          AlwaysStoppedAnimation<Color>(
-                        isRefund ? Colors.green : primary,
+                          const AlwaysStoppedAnimation<Color>(
+                        primary,
                       ),
                     ),
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '${(percentage * 100).toStringAsFixed(1)}%'
-                    '${isRefund ? ' • Refund' : ''}',
+                    '${(percentage * 100).toStringAsFixed(1)}%',
                     style: TextStyle(
                       fontSize: 11,
                       color: Colors.grey.shade600,
@@ -2268,9 +2295,6 @@ class _ReportsPageState extends State<ReportsPage> {
                                       }
 
                                       return StreamBuilder(
-                                        // IMPORTANT:
-                                        // Category types are stored
-                                        // in lowercase in the database.
                                         stream: database.watchCategories(
                                           type: 'expense',
                                         ),
