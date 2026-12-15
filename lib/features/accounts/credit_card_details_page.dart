@@ -868,7 +868,7 @@ class _CreditCardDetailsPageState
                         physics:
                             const NeverScrollableScrollPhysics(),
                         itemCount: filteredEntries.length,
-                        separatorBuilder: (_) =>
+                        separatorBuilder: (context, index) =>
                             const Divider(height: 1),
                         itemBuilder: (context, index) {
                           final entry = filteredEntries[index];
