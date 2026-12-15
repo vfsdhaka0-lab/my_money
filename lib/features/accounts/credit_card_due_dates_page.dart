@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../shared/database_instance.dart';
 import '../../core/database/app_database.dart';
+import '../../core/notifications/notification_service.dart';
 
 class CreditCardDueDatesPage extends StatefulWidget {
   final Account account;
@@ -159,7 +160,9 @@ class _CreditCardDueDatesPageState
               });
 
               try {
-                await database.saveCreditCardDueDate(
+                // First save the billing cycle in the database.
+                final recordId =
+                    await database.saveCreditCardDueDate(
                   accountId: card.id,
                   year: selectedCycle.year,
                   month: selectedCycle.month,
@@ -170,6 +173,45 @@ class _CreditCardDueDatesPageState
                   remindOnDueDate: remindOnDueDate,
                 );
 
+                String? reminderMessage;
+
+                try {
+                  final hasEnabledReminders =
+                      remind7DaysBefore ||
+                      remind3DaysBefore ||
+                      remindOnDueDate;
+
+                  // Ask permission only when reminders are enabled.
+                  if (hasEnabledReminders) {
+                    final permissionGranted =
+                        await NotificationService.instance
+                            .requestPermission();
+
+                    if (!permissionGranted) {
+                      reminderMessage =
+                          ' Notifications are not permitted. '
+                          'You can enable them in Android settings.';
+                    }
+                  }
+
+                  // Schedule or update reminders.
+                  // This also cancels old reminders when all
+                  // reminder preferences are disabled.
+                  await NotificationService.instance
+                      .scheduleDueDateRecord(
+                    recordId: recordId,
+                    cardName: card.name,
+                    dueDate: paymentDueDate,
+                    remind7DaysBefore: remind7DaysBefore,
+                    remind3DaysBefore: remind3DaysBefore,
+                    remindOnDueDate: remindOnDueDate,
+                  );
+                } catch (e) {
+                  reminderMessage =
+                      ' The billing cycle was saved, but '
+                      'notifications could not be scheduled.';
+                }
+
                 if (!dialogContext.mounted) return;
 
                 Navigator.pop(dialogContext);
@@ -177,11 +219,16 @@ class _CreditCardDueDatesPageState
                 if (!mounted) return;
 
                 scaffoldMessenger.showSnackBar(
-                  const SnackBar(
+                  SnackBar(
                     content: Text(
-                      'Credit card due date saved successfully.',
+                      reminderMessage == null
+                          ? 'Credit card due date saved successfully.'
+                          : 'Due date saved.$reminderMessage',
                     ),
-                    backgroundColor: primary,
+                    backgroundColor: reminderMessage == null
+                        ? primary
+                        : Colors.orange.shade800,
+                    duration: const Duration(seconds: 5),
                   ),
                 );
               } catch (e) {
@@ -345,8 +392,8 @@ class _CreditCardDueDatesPageState
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Reminder preferences are saved. '
-                      'Android notifications will be added separately.',
+                      'Enabled reminders are scheduled for '
+                      '9:00 AM on your device.',
                       style: TextStyle(
                         fontSize: 12,
                         color: Colors.grey,
@@ -418,6 +465,10 @@ class _CreditCardDueDatesPageState
     if (confirmed != true) return;
 
     try {
+      // Cancel scheduled notifications before deleting the record.
+      await NotificationService.instance
+          .cancelDueDateReminders(item.id);
+
       await database.deleteCreditCardDueDate(item.id);
 
       if (!mounted) return;
