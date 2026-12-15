@@ -1,4 +1,5 @@
-// ignore_for_file: deprecated_member_use
+
+ // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 
@@ -23,6 +24,7 @@ class _NewTransferPageState extends State<NewTransferPage> {
   final noteController = TextEditingController();
 
   // regular, cashAdvance, or cardBillPayment.
+  // Keep these internal database values unchanged.
   String transferType = 'regular';
 
   int? fromAccountId;
@@ -158,7 +160,7 @@ class _NewTransferPageState extends State<NewTransferPage> {
         SnackBar(
           content: Text(
             transferType == 'cashAdvance'
-                ? 'Cash advance completed successfully.'
+                ? 'Credit card fund transfer completed successfully.'
                 : transferType == 'cardBillPayment'
                     ? 'Credit card bill payment completed.'
                     : 'Transfer completed successfully.',
@@ -199,7 +201,7 @@ class _NewTransferPageState extends State<NewTransferPage> {
   String get pageTitle {
     switch (transferType) {
       case 'cashAdvance':
-        return 'Cash Advance';
+        return 'Credit Card Fund Transfer';
       case 'cardBillPayment':
         return 'Credit Card Bill Payment';
       default:
@@ -232,7 +234,7 @@ class _NewTransferPageState extends State<NewTransferPage> {
   String get amountLabel {
     switch (transferType) {
       case 'cashAdvance':
-        return 'Cash advance amount (taka)';
+        return 'Fund transfer amount (taka)';
       case 'cardBillPayment':
         return 'Bill payment amount (taka)';
       default:
@@ -243,7 +245,7 @@ class _NewTransferPageState extends State<NewTransferPage> {
   String get saveButtonLabel {
     switch (transferType) {
       case 'cashAdvance':
-        return 'Take Cash Advance';
+        return 'Transfer to Account';
       case 'cardBillPayment':
         return 'Pay Credit Card Bill';
       default:
@@ -477,7 +479,7 @@ class _NewTransferPageState extends State<NewTransferPage> {
                   ),
                 ),
 
-                // CASH ADVANCE FEES AND INTEREST
+                // CREDIT CARD FUND TRANSFER FEES AND INTEREST
 
                 if (transferType == 'cashAdvance') ...[
                   const SizedBox(height: 18),
@@ -489,7 +491,7 @@ class _NewTransferPageState extends State<NewTransferPage> {
                       decimal: true,
                     ),
                     decoration: const InputDecoration(
-                      labelText: 'Cash advance fee (optional)',
+                      labelText: 'Fund transfer fee (optional)',
                       hintText: 'Enter 0 if there is no fee',
                       prefixText: '৳ ',
                       prefixIcon: Icon(Icons.receipt_long_outlined),
@@ -523,10 +525,10 @@ class _NewTransferPageState extends State<NewTransferPage> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Text(
-                      'The cash advance amount will be transferred to '
+                      'The fund transfer amount will be deposited into '
                       'your selected account. Any fee and interest entered '
-                      'here will automatically be recorded as separate '
-                      'expenses and added to your credit card outstanding.',
+                      'here will automatically be recorded as expenses '
+                      'and added to your credit card outstanding.',
                       style: TextStyle(
                         color: darkText,
                         fontSize: 13,
@@ -638,7 +640,7 @@ class _NewTransferPageState extends State<NewTransferPage> {
             ),
             DropdownMenuItem(
               value: 'cashAdvance',
-              child: Text('Credit Card Cash Advance'),
+              child: Text('Credit Card Fund Transfer'),
             ),
             DropdownMenuItem(
               value: 'cardBillPayment',
@@ -668,7 +670,7 @@ class _NewTransferPageState extends State<NewTransferPage> {
       case 'cashAdvance':
         message =
             'You need at least one credit card and one regular account '
-            'to make a cash advance.\n\n'
+            'to make a credit card fund transfer.\n\n'
             'Please add the required accounts first.';
         break;
 
