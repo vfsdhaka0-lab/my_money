@@ -919,7 +919,7 @@ class _CreditCardDetailsPageState
                               item.transferType == 'cashAdvance';
 
                           final title = isAdvance
-                              ? 'Cash Advance'
+                              ? 'Credit Card Fund Transfer'
                               : 'Credit Cash Deposit';
 
                           final amount = item.amountPaisa;
