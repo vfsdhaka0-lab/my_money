@@ -522,6 +522,39 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
+  // GET ALL REMINDERS FOR ACTIVE CREDIT CARDS.
+  // Used to restore Android notifications after startup
+  // and Google Drive backup recovery.
+  Future<List<CreditCardDueDateReminder>>
+      getActiveCreditCardDueDateReminders() async {
+    final query = select(creditCardDueDates).join([
+      innerJoin(
+        accounts,
+        accounts.id.equalsExp(
+          creditCardDueDates.accountId,
+        ),
+      ),
+    ]);
+
+    query.where(
+      accounts.accountType.equals('creditCard') &
+          accounts.isActive.equals(true),
+    );
+
+    query.orderBy([
+      OrderingTerm.asc(creditCardDueDates.paymentDueDate),
+    ]);
+
+    final rows = await query.get();
+
+    return rows.map((row) {
+      return CreditCardDueDateReminder(
+        dueDate: row.readTable(creditCardDueDates),
+        cardName: row.readTable(accounts).name,
+      );
+    }).toList();
+  }
+
   Future<int> saveCreditCardDueDate({
     required int accountId,
     required int year,
@@ -2021,6 +2054,20 @@ class AppDatabase extends _$AppDatabase {
       return result;
     });
   }
+}
+
+// =====================================
+// CREDIT CARD DUE DATE REMINDER HELPER
+// =====================================
+
+class CreditCardDueDateReminder {
+  final CreditCardDueDate dueDate;
+  final String cardName;
+
+  const CreditCardDueDateReminder({
+    required this.dueDate,
+    required this.cardName,
+  });
 }
 
 // =====================================
