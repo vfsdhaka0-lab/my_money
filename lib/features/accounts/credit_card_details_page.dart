@@ -1,5 +1,5 @@
 
- // ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 
@@ -902,7 +902,7 @@ class _CreditCardDetailsPageState
                               ),
                               subtitle: Text(_date(item.date)),
                               trailing: Text(
-                                '${isRefund ? '+' : '-'}'
+                                '${isRefund ? '+' : '-'} '
                                 '${_money(item.amountPaisa)}',
                                 style: TextStyle(
                                   color: isRefund
@@ -928,12 +928,15 @@ class _CreditCardDetailsPageState
                             contentPadding: EdgeInsets.zero,
                             leading: CircleAvatar(
                               backgroundColor:
-                                  primary.withOpacity(0.10),
+                                  (isAdvance ? Colors.red : Colors.green)
+                                      .withOpacity(0.10),
                               child: Icon(
                                 isAdvance
                                     ? Icons.arrow_downward
                                     : Icons.payment,
-                                color: primary,
+                                color: isAdvance
+                                    ? Colors.red
+                                    : Colors.green,
                               ),
                             ),
                             title: Text(
@@ -945,12 +948,12 @@ class _CreditCardDetailsPageState
                             ),
                             subtitle: Text(_date(item.date)),
                             trailing: Text(
-                              '${isAdvance ? '+' : '-'}'
+                              '${isAdvance ? '-' : '+'} '
                               '${_money(amount)}',
                               style: TextStyle(
                                 color: isAdvance
                                     ? Colors.red
-                                    : primary,
+                                    : Colors.green,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
