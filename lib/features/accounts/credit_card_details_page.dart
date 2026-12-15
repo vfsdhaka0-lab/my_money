@@ -1,5 +1,5 @@
 
-// ignore_for_file: deprecated_member_use
+ // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
 
@@ -255,7 +255,6 @@ class _CreditCardDetailsPageState
     }
   }
 
-  // Refresh Credit Overview after returning from payment.
   Future<void> _makePayment() async {
     await Navigator.push(
       context,
@@ -921,7 +920,7 @@ class _CreditCardDetailsPageState
 
                           final title = isAdvance
                               ? 'Cash Advance'
-                              : 'Credit Card Bill Payment';
+                              : 'Credit Cash Deposit';
 
                           final amount = item.amountPaisa;
 
