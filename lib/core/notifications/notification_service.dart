@@ -4,6 +4,8 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../database/app_database.dart';
+
 class NotificationService {
   NotificationService._();
 
@@ -29,6 +31,10 @@ class NotificationService {
     priority: Priority.high,
     icon: '@mipmap/ic_launcher',
   );
+
+  // =====================================
+  // INITIALIZE NOTIFICATION SERVICE
+  // =====================================
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -56,6 +62,10 @@ class NotificationService {
     _initialized = true;
   }
 
+  // =====================================
+  // REQUEST NOTIFICATION PERMISSION
+  // =====================================
+
   Future<bool> requestPermission() async {
     await initialize();
 
@@ -71,11 +81,17 @@ class NotificationService {
     return granted ?? false;
   }
 
-  // Each due-date record has three independent notification IDs.
-  // IDs are based on the database record ID, not the card ID.
+  // =====================================
+  // NOTIFICATION ID MANAGEMENT
+  // =====================================
+
   int _notificationId(int recordId, int reminderType) {
     return recordId * 10 + reminderType;
   }
+
+  // =====================================
+  // CANCEL ONE DUE-DATE RECORD
+  // =====================================
 
   Future<void> cancelDueDateReminders(int recordId) async {
     await initialize();
@@ -88,6 +104,38 @@ class NotificationService {
       );
     }
   }
+
+  // =====================================
+  // CANCEL ALL MYMONEY CREDIT CARD REMINDERS
+  // =====================================
+
+  // Only cancels notifications created by this
+  // credit-card reminder system.
+  //
+  // Other app notifications are not affected.
+
+  Future<void> cancelAllCreditCardReminders() async {
+    await initialize();
+
+    final pendingNotifications =
+        await _notifications.pendingNotificationRequests();
+
+    for (final notification in pendingNotifications) {
+      final reminderType = notification.id % 10;
+
+      if (reminderType == _sevenDaysReminder ||
+          reminderType == _threeDaysReminder ||
+          reminderType == _dueDateReminder) {
+        await _notifications.cancel(
+          id: notification.id,
+        );
+      }
+    }
+  }
+
+  // =====================================
+  // SCHEDULE ONE PAYMENT REMINDER
+  // =====================================
 
   Future<void> schedulePaymentReminder({
     required int id,
@@ -118,6 +166,8 @@ class NotificationService {
       0,
     );
 
+    // Do not schedule reminders for dates that
+    // have already passed.
     if (!scheduledDate.isAfter(
       tz.TZDateTime.now(tz.local),
     )) {
@@ -142,6 +192,10 @@ class NotificationService {
     );
   }
 
+  // =====================================
+  // SCHEDULE ALL REMINDERS FOR ONE RECORD
+  // =====================================
+
   Future<void> scheduleDueDateRecord({
     required int recordId,
     required String cardName,
@@ -152,8 +206,7 @@ class NotificationService {
   }) async {
     await initialize();
 
-    // Remove old schedules first so editing never leaves
-    // outdated reminders behind.
+    // Remove previous reminders before rebuilding.
     await cancelDueDateReminders(recordId);
 
     if (remind7DaysBefore) {
@@ -189,6 +242,36 @@ class NotificationService {
         cardName: cardName,
         dueDate: dueDate,
         daysBefore: 0,
+      );
+    }
+  }
+
+  // =====================================
+  // RESTORE REMINDERS FROM DATABASE
+  // =====================================
+
+  // Called after app startup and Google Drive
+  // backup recovery.
+
+  Future<void> restoreCreditCardReminders(
+    List<CreditCardDueDateReminder> reminders,
+  ) async {
+    await initialize();
+
+    // Remove previous MyMoney credit-card reminders.
+    await cancelAllCreditCardReminders();
+
+    // Rebuild reminders using the current user's database.
+    for (final reminder in reminders) {
+      final dueDate = reminder.dueDate;
+
+      await scheduleDueDateRecord(
+        recordId: dueDate.id,
+        cardName: reminder.cardName,
+        dueDate: dueDate.paymentDueDate,
+        remind7DaysBefore: dueDate.remind7DaysBefore,
+        remind3DaysBefore: dueDate.remind3DaysBefore,
+        remindOnDueDate: dueDate.remindOnDueDate,
       );
     }
   }
