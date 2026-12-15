@@ -255,6 +255,7 @@ class _CreditCardDetailsPageState
     }
   }
 
+  // Refresh Credit Overview after returning from payment.
   Future<void> _makePayment() async {
     await Navigator.push(
       context,
@@ -262,6 +263,10 @@ class _CreditCardDetailsPageState
         builder: (_) => const NewTransferPage(),
       ),
     );
+
+    if (!mounted) return;
+
+    setState(() {});
   }
 
   Future<void> _openDueDates() async {
@@ -743,8 +748,6 @@ class _CreditCardDetailsPageState
 
                 final today = _dateOnly(DateTime.now());
 
-                // Find the most recent billing date that has
-                // already arrived.
                 final pastBillingDates = dueDateSnapshot.data!
                     .where((cycle) {
                       final billingDate = cycle.billingDate;
@@ -783,8 +786,6 @@ class _CreditCardDetailsPageState
                   (a, b) => b.date.compareTo(a.date),
                 );
 
-                // Billed = on or before latest billing date.
-                // Unbilled = after latest billing date.
                 final filteredEntries = entries.where((entry) {
                   if (latestBillingDate == null) {
                     return !_showBilledTransactions;
@@ -922,8 +923,6 @@ class _CreditCardDetailsPageState
                               ? 'Cash Advance'
                               : 'Credit Card Bill Payment';
 
-                          // Cash advance fees and interest are
-                          // displayed separately as a transaction.
                           final amount = item.amountPaisa;
 
                           return ListTile(
