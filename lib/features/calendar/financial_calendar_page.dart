@@ -763,14 +763,6 @@ class _FinancialCalendarPageState
         account.id: account.name,
     };
 
-    // Identify credit card accounts.
-    final creditCardAccountIds = accounts
-        .where(
-          (account) => account.accountType == 'creditCard',
-        )
-        .map((account) => account.id)
-        .toSet();
-
     final borrowLendsById = {
       for (final item in borrowLends)
         item.id: item,
