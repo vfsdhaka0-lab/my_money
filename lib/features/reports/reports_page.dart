@@ -267,9 +267,12 @@ class _ReportsPageState extends State<ReportsPage> {
         continue;
       }
 
-      if (item.type == 'income') {
+      final transactionType =
+          item.type.toString().trim().toLowerCase();
+
+      if (transactionType == 'income') {
         balance += item.paidAmountPaisa as int;
-      } else if (item.type == 'expense') {
+      } else if (transactionType == 'expense') {
         balance -= item.paidAmountPaisa as int;
       }
     }
@@ -1389,11 +1392,20 @@ class _ReportsPageState extends State<ReportsPage> {
 
       final account = accountById[transaction.accountId];
 
-      final isCreditCard =
-          account?.accountType == 'creditCard';
+      // Normalize stored values before comparing them.
+      // This handles values such as 'Expense', 'EXPENSE',
+      // and ' expense ' consistently.
+      final transactionType =
+          transaction.type.toString().trim().toLowerCase();
 
-      if (transaction.type == 'income') {
+      final accountType =
+          account?.accountType.toString().trim().toLowerCase();
+
+      final isCreditCard = accountType == 'creditcard';
+
+      if (transactionType == 'income') {
         if (isCreditCard) {
+          // Credit card refunds reduce expenses.
           final amount = transaction.amountPaisa as int;
 
           totalExpense -= amount;
@@ -1409,6 +1421,7 @@ class _ReportsPageState extends State<ReportsPage> {
 
           categoryNames[-1] = 'Credit Card Refunds';
         } else {
+          // Regular income counts only the amount actually received.
           final amount = transaction.paidAmountPaisa as int;
 
           totalIncome += amount;
@@ -1419,7 +1432,14 @@ class _ReportsPageState extends State<ReportsPage> {
             amount,
           );
         }
-      } else if (transaction.type == 'expense') {
+      } else if (transactionType == 'expense') {
+        // IMPORTANT:
+        // Count the FULL purchase amount, not paidAmountPaisa.
+        // This includes fully due purchases where paidAmountPaisa
+        // is zero.
+        //
+        // Later due payments are not added here because the full
+        // expense was already counted on the purchase date.
         final amount = transaction.amountPaisa as int;
 
         totalExpense += amount;
