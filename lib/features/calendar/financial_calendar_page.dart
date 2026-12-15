@@ -771,11 +771,6 @@ class _FinancialCalendarPageState
         .map((account) => account.id)
         .toSet();
 
-    final duesById = {
-      for (final due in dues)
-        due.id: due,
-    };
-
     final borrowLendsById = {
       for (final item in borrowLends)
         item.id: item,
@@ -787,14 +782,9 @@ class _FinancialCalendarPageState
         continue;
       }
 
-      final isCreditCard =
-          creditCardAccountIds.contains(item.accountId);
-
-      // Credit card purchases and charges use their full amount.
-      // Regular account transactions use the amount actually paid.
-      final activityAmount = isCreditCard
-          ? item.amountPaisa
-          : item.paidAmountPaisa;
+      // Always use the full transaction amount.
+      // This includes fully due and partially paid purchases.
+      final activityAmount = item.amountPaisa;
 
       if (activityAmount <= 0) continue;
 
@@ -811,23 +801,9 @@ class _FinancialCalendarPageState
       );
     }
 
-    // Later payments towards store dues.
-    for (final payment in duePayments) {
-      final due = duesById[payment.dueId];
-
-      activities.add(
-        _CalendarActivity(
-          title: 'Store Due Payment',
-          subtitle:
-              '${due?.storeName ?? 'Unknown Store'} • '
-              '${accountNames[payment.accountId] ?? 'Unknown account'}',
-          amount: payment.amountPaisa,
-          date: payment.date,
-          kind: 'expense',
-          note: payment.note,
-        ),
-      );
-    }
+    // Due payments are intentionally not added separately here.
+    // The full purchase amount is already counted on the original
+    // purchase date, so adding repayments would double-count expenses.
 
     // Transfers.
     for (final transfer in transfers) {
