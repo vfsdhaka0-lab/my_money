@@ -14,6 +14,7 @@ import '../core/backup/google_drive_service.dart';
 import '../core/backup/backup_manager.dart';
 import '../core/backup/backup_restore_service.dart';
 import '../core/backup/automatic_backup_service.dart';
+import '../core/notifications/notification_service.dart';
 import '../shared/database_instance.dart';
 import '../features/auth/login_page.dart';
 import '../features/accounts/accounts_page.dart';
@@ -59,6 +60,21 @@ class _AuthGateState extends State<AuthGate> {
   Future<void> _prepareUser(String? uid) async {
     // Stop the previous account's automatic backup listener.
     await AutomaticBackupService.instance.stop();
+
+    // Cancel the previous account's credit-card reminders
+    // before switching or closing its database.
+    final previousUserId =
+        DatabaseManager.instance.currentUserId;
+
+    if (previousUserId != null && previousUserId != uid) {
+      try {
+        await NotificationService.instance
+            .cancelAllCreditCardReminders();
+      } catch (_) {
+        // Notification cancellation must not prevent
+        // account switching or signing out.
+      }
+    }
 
     if (uid == null) {
       await DatabaseManager.instance.closeDatabase();
@@ -198,6 +214,9 @@ class _AuthGateState extends State<AuthGate> {
 ///
 /// Existing local financial data is never overwritten.
 /// Automatic backup is enabled when financial data exists.
+///
+/// Credit-card reminders are restored from the active
+/// account's database after backup recovery.
 class StartupRecoveryGate extends StatefulWidget {
   const StartupRecoveryGate({super.key});
 
@@ -211,7 +230,24 @@ class _StartupRecoveryGateState extends State<StartupRecoveryGate> {
 
   String? _message;
 
+  bool _isCorrectAccount(String userId) {
+    return FirebaseAuth.instance.currentUser?.uid == userId &&
+        DatabaseManager.instance.currentUserId == userId;
+  }
+
   Future<void> _checkForBackup() async {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+
+    if (userId == null || !_isCorrectAccount(userId)) {
+      if (mounted) {
+        setState(() {
+          _isChecking = false;
+        });
+      }
+      return;
+    }
+
+    // Restore Google Drive backup if the local database is empty.
     try {
       final restored = await BackupRestoreService.instance
           .restoreFromGoogleDriveIfLocalDatabaseEmpty();
@@ -219,20 +255,55 @@ class _StartupRecoveryGateState extends State<StartupRecoveryGate> {
       if (restored) {
         _message = 'Your Google Drive backup was restored.';
       }
+    } catch (error) {
+      _message =
+          'Automatic backup/restore could not complete: $error';
+    }
 
-      // Check whether financial data is available locally.
+    // Do not continue using a database if the active
+    // Firebase account changed during recovery.
+    if (!_isCorrectAccount(userId)) {
+      if (mounted) {
+        setState(() {
+          _isChecking = false;
+        });
+      }
+      return;
+    }
+
+    // Check whether financial data is available locally.
+    try {
       final hasExistingData =
           await database.hasExistingFinancialData();
 
       // Automatically enable backup for an account that
       // already has financial data, including restored data.
-      if (hasExistingData) {
+      if (hasExistingData && _isCorrectAccount(userId)) {
         await AutomaticBackupService.instance
             .enableAutomaticBackup();
       }
     } catch (error) {
-      _message =
-          'Automatic backup/restore could not complete: $error';
+      _message ??=
+          'Automatic backup could not be enabled: $error';
+    }
+
+    // Restore Android credit-card notifications.
+    // This is separate from backup recovery so that a
+    // backup error does not prevent notification restoration.
+    if (_isCorrectAccount(userId)) {
+      try {
+        final reminders =
+            await database.getActiveCreditCardDueDateReminders();
+
+        // Check again before scheduling notifications.
+        if (_isCorrectAccount(userId)) {
+          await NotificationService.instance
+              .restoreCreditCardReminders(reminders);
+        }
+      } catch (error) {
+        _message ??=
+            'Credit-card reminders could not be restored: $error';
+      }
     }
 
     if (!mounted) return;
@@ -973,6 +1044,15 @@ class _MyAccountPageState extends State<MyAccountPage> {
 
       // Clear only the currently active user's database.
       await database.resetAllFinancialData();
+
+      // Cancel this account's credit-card notifications.
+      // Notification failure must not undo a successful reset.
+      try {
+        await NotificationService.instance
+            .cancelAllCreditCardReminders();
+      } catch (_) {
+        // Continue with the completed data reset.
+      }
 
       // Delete only this Firebase user's store images.
       final appDirectory =
