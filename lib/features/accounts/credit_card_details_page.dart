@@ -32,6 +32,8 @@ class _CreditCardDetailsPageState
   late String? clientId;
   late int rewardPoints;
 
+  bool _showBilledTransactions = false;
+
   @override
   void initState() {
     super.initState();
@@ -47,6 +49,9 @@ class _CreditCardDetailsPageState
       '${date.day.toString().padLeft(2, '0')}/'
       '${date.month.toString().padLeft(2, '0')}/'
       '${date.year}';
+
+  DateTime _dateOnly(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
 
   Future<void> _openCardSettings() async {
     final lastFourController =
@@ -259,7 +264,6 @@ class _CreditCardDetailsPageState
     );
   }
 
-  // Open due dates directly for this credit card.
   Future<void> _openDueDates() async {
     await Navigator.push(
       context,
@@ -614,6 +618,67 @@ class _CreditCardDetailsPageState
     );
   }
 
+  Widget _transactionFilter() {
+    return Row(
+      children: [
+        Expanded(
+          child: _filterButton(
+            title: 'Unbilled',
+            selected: !_showBilledTransactions,
+            onTap: () {
+              setState(() {
+                _showBilledTransactions = false;
+              });
+            },
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _filterButton(
+            title: 'Billed',
+            selected: _showBilledTransactions,
+            onTap: () {
+              setState(() {
+                _showBilledTransactions = true;
+              });
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _filterButton({
+    required String title,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(30),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: BoxDecoration(
+          color: selected ? primary : Colors.white,
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(
+            color: selected ? primary : Colors.grey.shade200,
+          ),
+        ),
+        child: Center(
+          child: Text(
+            title,
+            style: TextStyle(
+              color: selected ? Colors.white : darkText,
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _transactionHistory() {
     return StreamBuilder<List<Transaction>>(
       stream: database.watchTransactions(),
@@ -633,8 +698,6 @@ class _CreditCardDetailsPageState
         final transactions = transactionSnapshot.data!
             .where((item) => item.accountId == widget.account.id)
             .toList();
-
-        transactions.sort((a, b) => b.date.compareTo(a.date));
 
         return StreamBuilder<List<Transfer>>(
           stream: database.watchTransfers(),
@@ -661,130 +724,242 @@ class _CreditCardDetailsPageState
                 )
                 .toList();
 
-            transfers.sort((a, b) => b.date.compareTo(a.date));
-
-            if (transactions.isEmpty && transfers.isEmpty) {
-              return const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(30),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.receipt_long_outlined,
-                        size: 45,
-                        color: Colors.grey,
-                      ),
-                      SizedBox(height: 12),
-                      Text(
-                        'No card transactions yet.',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
-
-            final entries = <_CardHistoryEntry>[
-              ...transactions.map(
-                (item) => _CardHistoryEntry(
-                  date: item.date,
-                  transaction: item,
-                ),
+            return StreamBuilder<List<CreditCardDueDate>>(
+              stream: database.watchCreditCardDueDates(
+                widget.account.id,
               ),
-              ...transfers.map(
-                (item) => _CardHistoryEntry(
-                  date: item.date,
-                  transfer: item,
-                ),
-              ),
-            ];
-
-            entries.sort((a, b) => b.date.compareTo(a.date));
-
-            return ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: entries.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final entry = entries[index];
-
-                if (entry.transaction != null) {
-                  final item = entry.transaction!;
-                  final isRefund =
-                      item.type.toLowerCase() == 'income';
-
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(
-                      backgroundColor: isRefund
-                          ? Colors.green.withOpacity(0.10)
-                          : Colors.red.withOpacity(0.10),
-                      child: Icon(
-                        isRefund
-                            ? Icons.keyboard_return
-                            : Icons.shopping_bag_outlined,
-                        color: isRefund ? Colors.green : Colors.red,
-                      ),
-                    ),
-                    title: Text(
-                      item.title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: darkText,
-                      ),
-                    ),
-                    subtitle: Text(_date(item.date)),
-                    trailing: Text(
-                      '${isRefund ? '+' : '-'}'
-                      '${_money(item.amountPaisa)}',
-                      style: TextStyle(
-                        color: isRefund ? Colors.green : Colors.red,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+              builder: (context, dueDateSnapshot) {
+                if (dueDateSnapshot.hasError) {
+                  return const Center(
+                    child: Text('Could not load billing dates.'),
                   );
                 }
 
-                final item = entry.transfer!;
-                final isAdvance =
-                    item.transferType == 'cashAdvance';
+                if (!dueDateSnapshot.hasData) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: primary),
+                  );
+                }
 
-                final title = isAdvance
-                    ? 'Cash Advance'
-                    : 'Credit Card Bill Payment';
+                final today = _dateOnly(DateTime.now());
 
-                // Cash advance charges appear separately as a
-                // Fund Transfer Fee transaction.
-                final amount = item.amountPaisa;
+                // Find the most recent billing date that has
+                // already arrived.
+                final pastBillingDates = dueDateSnapshot.data!
+                    .where((cycle) {
+                      final billingDate = cycle.billingDate;
 
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: primary.withOpacity(0.10),
-                    child: Icon(
-                      isAdvance
-                          ? Icons.arrow_downward
-                          : Icons.payment,
-                      color: primary,
+                      return billingDate != null &&
+                          !_dateOnly(billingDate).isAfter(today);
+                    })
+                    .map((cycle) => _dateOnly(cycle.billingDate!))
+                    .toList();
+
+                pastBillingDates.sort(
+                  (a, b) => b.compareTo(a),
+                );
+
+                final latestBillingDate =
+                    pastBillingDates.isEmpty
+                        ? null
+                        : pastBillingDates.first;
+
+                final entries = <_CardHistoryEntry>[
+                  ...transactions.map(
+                    (item) => _CardHistoryEntry(
+                      date: item.date,
+                      transaction: item,
                     ),
                   ),
-                  title: Text(
-                    title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: darkText,
+                  ...transfers.map(
+                    (item) => _CardHistoryEntry(
+                      date: item.date,
+                      transfer: item,
                     ),
                   ),
-                  subtitle: Text(_date(item.date)),
-                  trailing: Text(
-                    '${isAdvance ? '+' : '-'}${_money(amount)}',
-                    style: TextStyle(
-                      color: isAdvance ? Colors.red : primary,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                ];
+
+                entries.sort(
+                  (a, b) => b.date.compareTo(a.date),
+                );
+
+                // Billed = on or before latest billing date.
+                // Unbilled = after latest billing date.
+                final filteredEntries = entries.where((entry) {
+                  if (latestBillingDate == null) {
+                    return !_showBilledTransactions;
+                  }
+
+                  final isBilled = !_dateOnly(entry.date)
+                      .isAfter(latestBillingDate);
+
+                  return _showBilledTransactions
+                      ? isBilled
+                      : !isBilled;
+                }).toList();
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _transactionFilter(),
+                    const SizedBox(height: 12),
+
+                    if (latestBillingDate != null)
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: 12,
+                          left: 4,
+                        ),
+                        child: Text(
+                          'Latest billing date: '
+                          '${_date(latestBillingDate)}',
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 12,
+                          ),
+                        ),
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: 12,
+                          left: 4,
+                        ),
+                        child: Text(
+                          'No past billing date saved. '
+                          'Add a billing date under Due Dates & Reminders.',
+                          style: TextStyle(
+                            color: Colors.orange.shade800,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+
+                    if (filteredEntries.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 35,
+                          horizontal: 12,
+                        ),
+                        child: Center(
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.receipt_long_outlined,
+                                size: 45,
+                                color: Colors.grey.shade400,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                _showBilledTransactions
+                                    ? 'No billed transactions.'
+                                    : 'No unbilled transactions.',
+                                style: const TextStyle(
+                                  color: Colors.grey,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics:
+                            const NeverScrollableScrollPhysics(),
+                        itemCount: filteredEntries.length,
+                        separatorBuilder: (_, __) =>
+                            const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final entry = filteredEntries[index];
+
+                          if (entry.transaction != null) {
+                            final item = entry.transaction!;
+                            final isRefund =
+                                item.type.toLowerCase() == 'income';
+
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: CircleAvatar(
+                                backgroundColor: isRefund
+                                    ? Colors.green.withOpacity(0.10)
+                                    : Colors.red.withOpacity(0.10),
+                                child: Icon(
+                                  isRefund
+                                      ? Icons.keyboard_return
+                                      : Icons.shopping_bag_outlined,
+                                  color: isRefund
+                                      ? Colors.green
+                                      : Colors.red,
+                                ),
+                              ),
+                              title: Text(
+                                item.title,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: darkText,
+                                ),
+                              ),
+                              subtitle: Text(_date(item.date)),
+                              trailing: Text(
+                                '${isRefund ? '+' : '-'}'
+                                '${_money(item.amountPaisa)}',
+                                style: TextStyle(
+                                  color: isRefund
+                                      ? Colors.green
+                                      : Colors.red,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            );
+                          }
+
+                          final item = entry.transfer!;
+                          final isAdvance =
+                              item.transferType == 'cashAdvance';
+
+                          final title = isAdvance
+                              ? 'Cash Advance'
+                              : 'Credit Card Bill Payment';
+
+                          // Cash advance fees and interest are
+                          // displayed separately as a transaction.
+                          final amount = item.amountPaisa;
+
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              backgroundColor:
+                                  primary.withOpacity(0.10),
+                              child: Icon(
+                                isAdvance
+                                    ? Icons.arrow_downward
+                                    : Icons.payment,
+                                color: primary,
+                              ),
+                            ),
+                            title: Text(
+                              title,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: darkText,
+                              ),
+                            ),
+                            subtitle: Text(_date(item.date)),
+                            trailing: Text(
+                              '${isAdvance ? '+' : '-'}'
+                              '${_money(amount)}',
+                              style: TextStyle(
+                                color: isAdvance
+                                    ? Colors.red
+                                    : primary,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
                 );
               },
             );
@@ -837,7 +1012,8 @@ class _CreditCardDetailsPageState
         _actionButton(
           icon: Icons.settings_outlined,
           title: 'Card Settings',
-          subtitle: 'Edit last four digits, client ID and reward points',
+          subtitle:
+              'Edit last four digits, client ID and reward points',
           onTap: _openCardSettings,
         ),
       ],
