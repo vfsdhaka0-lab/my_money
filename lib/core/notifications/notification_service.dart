@@ -15,6 +15,10 @@ class NotificationService {
 
   bool _initialized = false;
 
+  static const int _sevenDaysReminder = 1;
+  static const int _threeDaysReminder = 2;
+  static const int _dueDateReminder = 3;
+
   static const AndroidNotificationDetails _androidDetails =
       AndroidNotificationDetails(
     'credit_card_payment_reminders',
@@ -31,7 +35,9 @@ class NotificationService {
 
     tz.initializeTimeZones();
 
-    final timezoneInfo = await FlutterTimezone.getLocalTimezone();
+    final timezoneInfo =
+        await FlutterTimezone.getLocalTimezone();
+
     tz.setLocalLocation(
       tz.getLocation(timezoneInfo.identifier),
     );
@@ -59,24 +65,28 @@ class NotificationService {
 
     if (android == null) return false;
 
-    final granted = await android.requestNotificationsPermission();
+    final granted =
+        await android.requestNotificationsPermission();
 
     return granted ?? false;
   }
 
-  Future<bool> requestExactAlarmPermission() async {
+  // Each due-date record has three independent notification IDs.
+  // IDs are based on the database record ID, not the card ID.
+  int _notificationId(int recordId, int reminderType) {
+    return recordId * 10 + reminderType;
+  }
+
+  Future<void> cancelDueDateReminders(int recordId) async {
     await initialize();
 
-    final android = _notifications
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
-
-    if (android == null) return false;
-
-    final granted =
-        await android.requestExactAlarmsPermission();
-
-    return granted ?? false;
+    for (var type = _sevenDaysReminder;
+        type <= _dueDateReminder;
+        type++) {
+      await _notifications.cancel(
+        id: _notificationId(recordId, type),
+      );
+    }
   }
 
   Future<void> schedulePaymentReminder({
@@ -88,7 +98,9 @@ class NotificationService {
     await initialize();
 
     if (daysBefore < 0) {
-      throw ArgumentError('daysBefore cannot be negative.');
+      throw ArgumentError(
+        'daysBefore cannot be negative.',
+      );
     }
 
     final reminderDate = DateTime(
@@ -106,64 +118,78 @@ class NotificationService {
       0,
     );
 
-    if (!scheduledDate.isAfter(tz.TZDateTime.now(tz.local))) {
-      await cancelReminder(id);
+    if (!scheduledDate.isAfter(
+      tz.TZDateTime.now(tz.local),
+    )) {
+      await _notifications.cancel(id: id);
       return;
     }
+
+    final body = daysBefore == 0
+        ? '$cardName payment is due today.'
+        : '$cardName payment is due in $daysBefore days.';
 
     await _notifications.zonedSchedule(
       id: id,
       title: 'Credit Card Payment Reminder',
-      body: daysBefore == 0
-          ? '$cardName payment is due today.'
-          : '$cardName payment is due in $daysBefore days.',
+      body: body,
       scheduledDate: scheduledDate,
       notificationDetails: const NotificationDetails(
         android: _androidDetails,
       ),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      androidScheduleMode:
+          AndroidScheduleMode.inexactAllowWhileIdle,
     );
   }
 
-  Future<void> cancelReminder(int id) async {
-    await initialize();
-    await _notifications.cancel(id: id);
-  }
-
-  Future<void> cancelCardReminders(int cardId) async {
-    await cancelReminder(cardId * 10 + 1);
-    await cancelReminder(cardId * 10 + 2);
-    await cancelReminder(cardId * 10 + 3);
-  }
-
-  Future<void> scheduleCardReminders({
-    required int cardId,
+  Future<void> scheduleDueDateRecord({
+    required int recordId,
     required String cardName,
     required DateTime dueDate,
+    required bool remind7DaysBefore,
+    required bool remind3DaysBefore,
+    required bool remindOnDueDate,
   }) async {
     await initialize();
 
-    await cancelCardReminders(cardId);
+    // Remove old schedules first so editing never leaves
+    // outdated reminders behind.
+    await cancelDueDateReminders(recordId);
 
-    await schedulePaymentReminder(
-      id: cardId * 10 + 1,
-      cardName: cardName,
-      dueDate: dueDate,
-      daysBefore: 7,
-    );
+    if (remind7DaysBefore) {
+      await schedulePaymentReminder(
+        id: _notificationId(
+          recordId,
+          _sevenDaysReminder,
+        ),
+        cardName: cardName,
+        dueDate: dueDate,
+        daysBefore: 7,
+      );
+    }
 
-    await schedulePaymentReminder(
-      id: cardId * 10 + 2,
-      cardName: cardName,
-      dueDate: dueDate,
-      daysBefore: 3,
-    );
+    if (remind3DaysBefore) {
+      await schedulePaymentReminder(
+        id: _notificationId(
+          recordId,
+          _threeDaysReminder,
+        ),
+        cardName: cardName,
+        dueDate: dueDate,
+        daysBefore: 3,
+      );
+    }
 
-    await schedulePaymentReminder(
-      id: cardId * 10 + 3,
-      cardName: cardName,
-      dueDate: dueDate,
-      daysBefore: 0,
-    );
+    if (remindOnDueDate) {
+      await schedulePaymentReminder(
+        id: _notificationId(
+          recordId,
+          _dueDateReminder,
+        ),
+        cardName: cardName,
+        dueDate: dueDate,
+        daysBefore: 0,
+      );
+    }
   }
 }
